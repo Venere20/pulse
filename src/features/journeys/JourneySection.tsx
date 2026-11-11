@@ -67,7 +67,7 @@ export function JourneySection({ visit, onChanged, onSelectMeeting }: {
     if (!data.candidates.length) throw new Error('Nessun punto confrontabile con i mezzi scelti. Verificate le partenze e i mezzi di entrambi.');
   });
   return <>
-    <RoutePlanner visit={current} userId={d.userId} partnerId={d.partnerId} myCity={d.myCity} onChanged={refresh} />
+    <RoutePlanner key={current.id} visit={current} userId={d.userId} partnerId={d.partnerId} myCity={d.myCity} partnerCity={d.partnerCity} onChanged={refresh} ready={!rows.loading&&!rows.error} />
     <Card><View style={{ gap: 12 }}>
       <T v="title">I tuoi mezzi per raggiungervi</T><T tone="muted">Puoi scegliere più mezzi. Il partner vedrà le tue scelte e potrà modificare soltanto le proprie.</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{TRAVEL_MODES.map(mode => <Chip key={mode} label={mode} selected={own.includes(mode)} onPress={busy ? undefined : () => setModes(own.includes(mode) ? own.filter(m => m !== mode) : [...own, mode])} />)}</View>

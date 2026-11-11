@@ -10,6 +10,7 @@ import { FeatureFrame, useFeatureAction } from '../FeatureFrame';
 import { featureRpc, useFeatureRows } from '../useFeatureRows';
 import { useMinuteClock } from '../shared/useMinuteClock';
 import { MIN_TOUCH } from '../../theme/tokens';
+import { PersonalPauseHidden } from '../personalPause/PersonalPause';
 export const EMOTIONS = [{ id: 'happy', label: '😊 Felice' }, { id: 'calm', label: '😌 Sereno/a' }, { id: 'tired', label: '😴 Stanco/a' }, { id: 'sad', label: '😔 Giù' }, { id: 'anxious', label: '😟 In ansia' }, { id: 'overwhelmed', label: '🫠 Troppe cose' }, { id: 'loved', label: '🥰 Amato/a' }, { id: 'lonely', label: '🫂 Mi sento solo/a' }, { id: 'excited', label: '🤩 Entusiasta' }, { id: 'annoyed', label: '😒 Infastidito/a' }, { id: 'angry', label: '😠 Arrabbiato/a' }, { id: 'sorry', label: '😞 Dispiaciuto/a' }];
 export interface Emotion { id: string; mood: string; note: string; expires_at: string }
 const emotionLabel = (mood?: string) => EMOTIONS.find(item => item.id === mood)?.label ?? 'Nessun umore condiviso';
@@ -108,13 +109,13 @@ export function EmotionsScreen() {
       <Button label="Condividi come mi sento" icon="heart" loading={busy} onPress={() => { void save(mood); }} />
       <T v="caption" tone="muted" style={{ textAlign: 'center' }}>{notify ? 'Pulse proverà ad avvisare il partner.' : 'Il tuo umore sarà condiviso senza notifica.'}</T>
     </View>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Di cosa avresti bisogno?" activeOpacity={0.8} onPress={() => router.push('/vicinanza')}>
+    <PersonalPauseHidden><TouchableOpacity accessibilityRole="button" accessibilityLabel="Di cosa avresti bisogno?" activeOpacity={0.8} onPress={() => router.push('/vicinanza')}>
       <Card outlined={false}><View style={{ flexDirection: 'row', alignItems: 'center', gap: s.md }}>
         <View style={{ width: 44, height: 44, borderRadius: r.md, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}><Icon name="heart" size={23} color={c.primary} /></View>
         <View style={{ flex: 1, gap: 4 }}><T bold>Di cosa avresti bisogno?</T><T tone="muted" v="caption">Raccontalo al partner, se vuoi.</T></View>
         <Icon name="chevronRight" size={20} color={c.textMuted} />
       </View></Card>
-    </TouchableOpacity>
+    </TouchableOpacity></PersonalPauseHidden>
   </FeatureFrame>;
 }
 

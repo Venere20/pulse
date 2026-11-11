@@ -1,5 +1,8 @@
 import { countLabel } from '../utils/italian';
-import { PulseStreakCard } from '../features/badges/PulseStreakCard';
+import {
+  PulseStreakHeaderButton,
+  PulseStreakSummary,
+} from '../features/badges/PulseStreakCard';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -91,6 +94,7 @@ export const HomeScreen: React.FC<Props> = ({
 
   const [showStatus, setShowStatus] = useState(false);
   const [showTools, setShowTools] = useState(false);
+  const [showStreak, setShowStreak] = useState(false);
   const [showVisitDetails, setShowVisitDetails] = useState(false);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
 
@@ -242,7 +246,7 @@ export const HomeScreen: React.FC<Props> = ({
           title="pulse."
           subtitle="IL VOSTRO SPAZIO"
           right={
-            <View style={{ flexDirection: 'row' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <IconButton
                 icon="search"
                 label="Cerca nei vostri ricordi"
@@ -252,6 +256,10 @@ export const HomeScreen: React.FC<Props> = ({
                 icon="bell"
                 label="I tuoi avvisi"
                 onPress={() => router.push('/avvisi')}
+              />
+              <PulseStreakHeaderButton
+                expanded={showStreak}
+                onPress={() => setShowStreak(value => !value)}
               />
               <IconButton
                 icon="sliders"
@@ -263,7 +271,9 @@ export const HomeScreen: React.FC<Props> = ({
         />
       }
     >
-      <PulseStreakCard />
+      {showStreak && (
+        <PulseStreakSummary onClose={() => setShowStreak(false)} />
+      )}
       {/* PARTNER: riga compatta, senza grande card. */}
       <View style={{ gap: s.sm }}>
         <TouchableOpacity

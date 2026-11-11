@@ -6,6 +6,7 @@ import { useAppDataFields } from '../state/AppData';
 import { registerForPushNotificationsAsync, registerWebPush } from '../services/notification';
 import { notificationPath } from './notificationPath';
 import { createNotificationResponseHandler } from './notificationResponse';
+import { personalPauseQuiet } from '../features/personalPause/runtime';
 export { notificationPath } from './notificationPath';
 export function NotificationBridge() {
     const { userId, refresh } = useAppDataFields(['refresh', 'userId']);
@@ -21,7 +22,7 @@ export function NotificationBridge() {
             register();
             void refreshRef.current();
         } });
-        const navigate = (raw: unknown) => { const path = notificationPath(raw); if (path)
+        const navigate = (raw: unknown) => { if (Platform.OS === 'android' && personalPauseQuiet()) return; const path = notificationPath(raw); if (path)
             router.push(path as Parameters<typeof router.push>[0]); };
         if (Platform.OS === 'web') {
             if (window.location.hash)

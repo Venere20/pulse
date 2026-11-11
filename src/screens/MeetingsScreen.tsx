@@ -1,5 +1,4 @@
 import { VisitCoverCredit } from '../components/VisitCoverCredit';
-import { VisitAdultBadge } from '../components/VisitAdultBadge';
 
 import React, { useMemo } from 'react';
 import {
@@ -150,11 +149,12 @@ export const MeetingsScreen: React.FC<Props> = React.memo(({
                   {/* Usa la copertina esistente.
                       La ricerca automatica arriverà
                       in una fase successiva. */}
-                  <VisitCover
+                  <View style={{ position: 'relative' }}><VisitCover
                     visit={nextVisit}
                     height={158}
                     resizeMode="cover"
                   />
+</View>
 
                   <View
                     style={{
@@ -202,7 +202,6 @@ export const MeetingsScreen: React.FC<Props> = React.memo(({
                     </View>
 
                     <View style={{ gap: 5 }}>
-                      <VisitAdultBadge visible={nextVisit.is_adult} />
                       <T
                         v="h2"
                         numberOfLines={2}

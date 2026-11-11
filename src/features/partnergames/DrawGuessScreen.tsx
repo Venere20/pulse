@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import { useToast } from '../../ui/Toast';
 
 import { Surface, Drawing } from '../canvas/Surface';
 import {
@@ -182,6 +183,7 @@ function DrawingRound({
   const playing = m.status === 'playing';
 
   const { c, r, s } = useTheme();
+  const toast = useToast();
   const insets = useInsets();
   const { width: windowWidth } = useWindowDimensions();
 
@@ -214,6 +216,7 @@ function DrawingRound({
   } | null>(null);
 
   const erasing = useRef(false);
+  const eraserWarning = useRef(false);
   const lastErasePoint = useRef<readonly number[] | null>(null);
   const pending = useRef(false);
   const frame = useRef<number | null>(null);
@@ -395,11 +398,12 @@ function DrawingRound({
     let changed = false;
 
     board.current = board.current.map((stroke) => {
-      const next = erasePortion(
+      let next: Stroke;
+      try { next = erasePortion(
         stroke,
         g.d.userId,
         [...(last ?? end), ...end, ERASER_RADIUS],
-      );
+      ); } catch(error) { if(!eraserWarning.current){eraserWarning.current=true;toast.error(error instanceof Error?error.message:'Cancellazione non riuscita');}return stroke; }
 
       if (next !== stroke) changed = true;
       return next;
@@ -424,6 +428,7 @@ function DrawingRound({
     }
 
     if (tool === 'eraser') {
+      eraserWarning.current=false;
       erasing.current = true;
       lastErasePoint.current = null;
       setDrawing(true);

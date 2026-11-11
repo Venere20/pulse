@@ -8,6 +8,7 @@ import { featureRpc, useFeatureRows } from '../useFeatureRows';
 import { BadgeAward, BadgeDef, badgeMetrics } from './metrics';
 import { useAppForeground } from '../../hooks/useActivity';
 import { romeMoment } from '../../utils/together';
+import { PersonalPauseHidden } from '../personalPause/PersonalPause';
 type Metrics = ReturnType<typeof badgeMetrics>;
 interface State {
     defs: BadgeDef[];
@@ -108,10 +109,10 @@ export function BadgesProvider({ children }: {
     } };
     return <Context.Provider value={{ defs: defs.rows, awards: awards.rows, metrics, unseen, error: defs.error ?? awards.error ?? error, loading: defs.loading || awards.loading, refresh, markSeen, enabled, serverDay }}>
   {children}
-  <BottomSheet visible={enabled && unseen.length > 0 && dismissed !== signature && !reads.loading && !reads.error && !prefs.loading && !prefs.error} title="Ce l’avete fatta! 🏅" onClose={() => { void markSeen(); }}>
+  <PersonalPauseHidden><BottomSheet visible={enabled && unseen.length > 0 && dismissed !== signature && !reads.loading && !reads.error && !prefs.loading && !prefs.error} title="Ce l’avete fatta! 🏅" onClose={() => { void markSeen(); }}>
    <T v="h2">{unseen.length === 1 ? 'Un nuovo traguardo insieme' : `${unseen.length} traguardi sbloccati insieme`}</T>
    {unseen.slice(0, 5).map(a => <T key={a.badge_id}>{defs.rows.find(def => def.id === a.badge_id)?.title ?? 'Un traguardo segreto'} · {a.earned_on}</T>)}
    <Button label="Vedi i traguardi" onPress={() => { void markSeen(); router.push('/badge'); }}/><Button variant="ghost" label="Continua" onPress={() => { void markSeen(); }}/>
-  </BottomSheet>
+  </BottomSheet></PersonalPauseHidden>
  </Context.Provider>;
 }

@@ -89,7 +89,7 @@ async function components() {
   const badgeImports = [];
   function scan(dir) { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, entry.name); if (entry.isDirectory()) scan(f); else if (/\.tsx?$/.test(f) && fs.readFileSync(f, 'utf8').includes("import { VisitAdultBadge }")) badgeImports.push(f.replaceAll('\\', '/')); } }
   scan('src');
-  assert.deepEqual(badgeImports.sort(), ['src/components/VisitCard.tsx', 'src/screens/MeetingsScreen.tsx', 'src/screens/VisitDetailScreen.tsx'].sort());
+  assert.deepEqual(badgeImports.sort(), ['src/screens/VisitDetailScreen.tsx']);
   console.log('PASS components: wish sections/category/toggle, editor confirmations/validation/refresh, concluded/ongoing visits, restricted +18 visibility.');
 }
 

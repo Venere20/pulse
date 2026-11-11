@@ -20,6 +20,7 @@ export interface Visit {
   is_adult?: boolean;
   travel_km?: number | null;
   journey_plan?: import('../features/journeys/model').JourneyPlan | null;
+  journey_diary?: import('../features/journeys/diary').JourneyDiary[];
   journey_totals?: { version: 1; total_m: number; shared_m: number; out_m: number; back_m: number; meeting_point?: string | null } | null;
   travel_preferences?: Record<string, import('../features/journeys/model').TravelMode[]>;
   cover_photo_settings?: import('../features/memories/photoLayout').PhotoLayout | null;

@@ -4,11 +4,13 @@ import { Platform } from 'react-native';
 import { supabase, VAPID_PUBLIC_KEY } from '../config/supabase';
 import { suppressGameNotice } from './gameActivity';
 import { deactivateLocalReminders, reminderSession, reminderSessionCurrent } from './localReminderSession';
+import { personalPauseQuiet } from '../features/personalPause/runtime';
+import { queueNativePushWrite } from './nativePushQueue';
 
 // Setup Foreground Handler
 Notifications.setNotificationHandler({
   handleNotification: async notification => {
-    const quiet = suppressGameNotice(notification.request.content.data);
+    const quiet = personalPauseQuiet() || suppressGameNotice(notification.request.content.data);
     return { shouldShowBanner: !quiet, shouldShowList: !quiet, shouldPlaySound: !quiet, shouldSetBadge: false };
   },
 });
@@ -35,6 +37,17 @@ export const ALLOW_PUSH_ON_EMULATOR = false;
 // Stato di modulo: evita registrazioni doppie e ripetizioni inutili una volta riuscita.
 let pushRegistered = false;
 let pushRegistering = false;
+let pushRegistrationEpoch = 0;
+
+/** Native-only destination. Web push is never changed here. */
+export function setNativePushRegistration(token: string | null, current: () => boolean = () => true): Promise<boolean> {
+  return queueNativePushWrite(async () => {
+    if (!current() || (token !== null && personalPauseQuiet())) return false;
+    const { error } = await supabase.rpc('register_my_push', { p_kind: 'native', p_token: token });
+    if (error) throw Error('Non riesco ad aggiornare le notifiche Android. Controlla la connessione e riprova.');
+    return true;
+  });
+}
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -58,6 +71,7 @@ const PUSH_RETRY_DELAYS = [2000, 5000, 15000];
 
 /** Da chiamare al logout o al cambio account: la prossima registrazione riparte da zero. */
 export function resetPushRegistration() {
+  pushRegistrationEpoch++;
   pushRegistered = false;
   pushRegistering = false;
 }
@@ -72,7 +86,8 @@ export async function clearPushRegistration(userId: string) {
     ]);
   }
   try {
-    await supabase.rpc('register_my_push',{p_kind:Platform.OS==='web'?'web':'native'});
+    if (Platform.OS === 'web') await supabase.rpc('register_my_push',{p_kind:'web'});
+    else await setNativePushRegistration(null);
   } catch (e) {}
   resetPushRegistration();
 }
@@ -84,7 +99,7 @@ export async function clearPushRegistration(userId: string) {
  * primo piano (vedi App.tsx): una volta riuscita, le chiamate successive non fanno nulla.
  */
 export async function registerForPushNotificationsAsync(userId: string): Promise<boolean> {
-  if (Platform.OS === 'web' || !userId) return false;
+  if (Platform.OS === 'web' || !userId || personalPauseQuiet()) return false;
   if (!Device.isDevice && !ALLOW_PUSH_ON_EMULATOR) {
     console.warn('Token push non registrato: emulatore (vedi ALLOW_PUSH_ON_EMULATOR in notification.ts).');
     return false;
@@ -92,6 +107,7 @@ export async function registerForPushNotificationsAsync(userId: string): Promise
   if (pushRegistered) return true;
   if (pushRegistering) return false;
   pushRegistering = true;
+  const registrationEpoch = pushRegistrationEpoch;
 
   try {
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
@@ -105,17 +121,13 @@ export async function registerForPushNotificationsAsync(userId: string): Promise
     if (finalStatus !== 'granted') return false;
 
     for (let attempt = 0; attempt <= PUSH_RETRY_DELAYS.length; attempt++) {
+      if (registrationEpoch !== pushRegistrationEpoch || personalPauseQuiet()) return false;
       try {
         const tokenData = await Notifications.getExpoPushTokenAsync({
           projectId: 'a6ab1982-8aae-441d-a2fd-80b7767d80cd',
         });
 
-        const { error } = await supabase.rpc('register_my_push',{p_kind:'native',p_token:tokenData.data});
-
-        if (error) {
-          console.warn('Token push ottenuto ma non salvato su Supabase:', error.message);
-          return false;
-        }
+        if (!await setNativePushRegistration(tokenData.data, () => registrationEpoch === pushRegistrationEpoch)) return false;
 
         pushRegistered = true;
         return true;
@@ -135,7 +147,7 @@ export async function registerForPushNotificationsAsync(userId: string): Promise
     }
     return false;
   } finally {
-    pushRegistering = false;
+    if (registrationEpoch === pushRegistrationEpoch) pushRegistering = false;
   }
 }
 

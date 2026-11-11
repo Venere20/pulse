@@ -1,5 +1,4 @@
 import { VisitCover } from './VisitCover';
-import { VisitAdultBadge } from './VisitAdultBadge';
 import React, { useEffect, useState } from 'react';
 import { View, TouchableOpacity, Text } from 'react-native';
 import { Visit } from '../types/travel';
@@ -56,13 +55,14 @@ export const VisitCard: React.FC<Props> = ({ visit, colorIndex, today, wishCount
       onPress={onPress}
     >
       <Card padded={false}>
-        <VisitCover visit={visit} height={150} />
+        <View style={{ position: 'relative' }}>
+          <VisitCover visit={visit} height={150} />
+        </View>
         <View style={{ flexDirection: 'row' }}>
           <View style={{ width: 6, backgroundColor: color }} />
           <View style={{ flex: 1, padding: s.lg, gap: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: s.sm }}>
               <T v="title" style={{ flex: 1 }} numberOfLines={1}>{visit.title}</T>
-              <VisitAdultBadge visible={visit.is_adult} />
               <View style={{ backgroundColor: ongoing ? c.primary : c.surfaceAlt, borderRadius: r.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
                 <T bold tone={ongoing ? 'onPrimary' : 'default'}>{badge}</T>
               </View>

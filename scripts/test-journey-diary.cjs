@@ -1,0 +1,35 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {PGlite}=require('@electric-sql/pglite');
+const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222',AA='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',BB='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const read=f=>fs.readFileSync('supabase/migrations/'+f,'utf8');
+(async()=>{const db=new PGlite();try{
+ let setup=fs.readFileSync('scripts/test-feature-database.cjs','utf8').match(/await db.exec\(`([\s\S]*?)`\);/)[1];for(const[k,v]of Object.entries({A,B,AA,BB}))setup=setup.replaceAll('${'+k+'}',v);await db.exec(setup);
+ for(const f of fs.readdirSync('supabase/migrations').filter(f=>f.startsWith('20261010')||f.startsWith('20261011')).sort())await db.exec(read(f));
+ await db.exec(read('20261017130000_persistent_canvas.sql'));
+ await db.exec('alter table public.visits add column if not exists meeting_point text;alter table public.visits add column if not exists cover_source text;alter table public.visits add column if not exists cover_storage_path text;alter table public.visits add column if not exists cover_remote_url text;alter table public.couple_settings add column user_id text;alter table public.couple_settings add column city text;');
+ const photo=read('20261018120000_capsule_story_photo_layouts.sql');await db.exec(photo.slice(photo.indexOf('create function public.checked_photo_settings'),photo.indexOf('create function public.validate_shared_photo_settings')));
+ await db.exec(read('20261029212218_journey_plans_and_shared_badges.sql'));
+ await db.exec(read('20261030191857_journey_concurrent_save.sql'));
+ await db.exec(read('20261031004603_journey_diary_persistence.sql'));
+ const login=uid=>db.exec(`reset role;set role authenticated;set request.jwt.claim.sub='${uid}';`);
+ await login(AA);const id=(await db.query("insert into visits(title,start_date,end_date,created_by,status)values('Diario','2020-01-01','2020-01-03',$1,'concluded')returning id",[A])).rows[0].id;
+ const row=async()=>(await db.query('select journey_plan,journey_diary,journey_totals from visits where id=$1',[id])).rows[0];
+ const fixture=(day,people=[A,B],direction='out',meters=33000)=>{
+  const key=`${people.length===2?'shared':people[0]}:${direction}:${day}`,leg={id:key.replaceAll(':','-'),from:'Ischia Porto',to:'Beverello',mode:'Aliscafo',participants:people,direction,distance_m:meters,source:'reference'};
+  const record={version:1,key,day,hour:'08:00',participants:people,direction,island:false,leg_ids:[leg.id],points:[{name:'Ischia Porto',lat:40.7436008,lon:13.942932,stay:0},{name:'Beverello',lat:40.8388,lon:14.2548,stay:0}],stages:[{mode:'hydrofoil',option:{complete:true,uncertain:false,cancelled:false,meters,seconds:2700,start:day+'T07:00:00Z',end:day+'T07:45:00Z',legs:[]}}]};return{leg,record};
+ };
+ const save=async(f,expected=[],old=null)=>(await db.query('select save_visit_journey_diary($1,$2,$3,$4,$5,$6,$7) r',[id,f.record.participants,f.record.direction,JSON.stringify(expected),JSON.stringify([f.leg]),JSON.stringify(f.record),JSON.stringify(old)])).rows[0].r;
+ const first=fixture('2020-01-01');const saved=await save(first);assert.ok(saved.saved_at);
+ let current=await row();assert.equal(current.journey_diary[0].hour,'08:00');assert.equal(current.journey_totals.shared_m,33000);
+ const second=fixture('2020-01-02');await save(second);current=await row();assert.equal(current.journey_diary.length,2);assert.equal(current.journey_totals.shared_m,66000,'New days append rather than replacing older days');
+ await login(BB);await save(fixture('2020-01-01',[B],'back'));current=await row();assert.equal(current.journey_totals.total_m,99000);assert.equal(current.journey_totals.shared_m,66000);
+ await login(AA);const before=await row();const changed=fixture('2020-01-01',[A,B],'out',34000);await save(changed,before.journey_plan.legs,saved);const after=await row();assert.equal(after.journey_totals.total_m,100000);assert.equal(after.journey_diary.length,3);
+ await assert.rejects(save(first,before.journey_plan.legs,saved),/altro dispositivo/,'Stale diary cannot overwrite a partner save');assert.deepEqual(await row(),after);
+ const invalid=fixture('2020-01-03');invalid.record.points[0].lat=999;await assert.rejects(save(invalid),/non valido/);assert.deepEqual(await row(),after,'Invalid record rolls back totals and diary together');
+ const foreign=fixture('2020-01-03');foreign.leg.participants=[A];await assert.rejects(save(foreign),/estranea/);
+ await db.query('select save_visit_journey_checked($1,$2,$3)',[id,JSON.stringify(after.journey_plan.legs),JSON.stringify(after.journey_plan.legs.map((leg,i)=>({...leg,id:'manual-'+i})))]);current=await row();assert.equal(current.journey_diary.length,3,'Manual distance edits preserve the memory');
+ await assert.rejects(save(changed,[],after.journey_diary.find(r=>r.key===changed.record.key)),/modificate separatamente/);
+ await login('cccccccc-cccc-4ccc-8ccc-cccccccccccc');assert.equal((await db.query('select journey_diary from visits where id=$1',[id])).rows.length,0);await assert.rejects(save(first),/Accesso (non consentito|richiesto)/);
+ await db.exec('reset role;set role anon');await assert.rejects(save(first),/permission denied/);
+ console.log('PASS journey diary: round trip, per-day retention, shared once, personal/direction merge, atomic totals, stale-save protection, validation, manual-distance preservation, RLS and anonymous denial. No live data changed.');
+}finally{await db.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

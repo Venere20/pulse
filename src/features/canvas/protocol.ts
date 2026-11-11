@@ -61,7 +61,7 @@ export function validCanvasPacket(value: unknown, allowed: string[]): value is C
         Number.isSafeInteger(p.offset) && p.offset! >= 0 && p.offset! <= 6000 && p.offset! % 2 === 0 && Array.isArray(p.points) && p.points.length > 0 && p.points.length <= 200 && p.points.length % 2 === 0 && p.points.every(n => Number.isFinite(n) && n >= 0 && n <= 1000) && typeof p.ephemeral === 'boolean';
 }
 export function validErasures(value: unknown): value is number[] {
-    return Array.isArray(value) && value.length <= 640 && value.length % 5 === 0 && value.every((n, i) => Number.isFinite(n) && (i % 5 === 4 ? n >= 1 && n <= 40 : n >= 0 && n <= 1000));
+    return Array.isArray(value) && value.length <= 5120 && value.length % 5 === 0 && value.every((n, i) => Number.isFinite(n) && (i % 5 === 4 ? n >= 1 && n <= 40 : n >= 0 && n <= 1000));
 }
 export function pathForStroke(stroke: Stroke): string {
     const p = stroke.points;

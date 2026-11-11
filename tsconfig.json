@@ -8,6 +8,7 @@
     "supabase/functions",
     "Design_Backup",
     "docs/consegne",
+    "output",
     ".feature-build",
     ".private-backups"
   ]

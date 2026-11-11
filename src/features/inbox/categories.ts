@@ -18,7 +18,10 @@ export function notificationMatchesLink(raw: unknown, link: string): boolean {
   return link === '/game' || link === '/proposte' || link === '/meetings' ? category === link : path === link;
 }
 
-/** Opening an overview must not dismiss the unread details it links to. */
+/** A visit acknowledges its own notices and generic notices for the meetings list. */
 export function notificationOpened(raw: unknown, currentPath: string): boolean {
-  return notificationPath(raw)?.split('?')[0] === currentPath;
+  const target = notificationPath(raw)?.split('?')[0];
+  const current = notificationPath(currentPath)?.split('?')[0];
+  return !!target && !!current && (target === current
+    || (target === '/meetings' && current.startsWith('/visit/')));
 }

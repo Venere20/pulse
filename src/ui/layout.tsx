@@ -60,7 +60,8 @@ export const Header: React.FC<{
   subtitle?: string;
   onBack?: () => void;
   right?: React.ReactNode;
-}> = ({ title, subtitle, onBack, right }) => {
+  titleLines?: number;
+}> = ({ title, subtitle, onBack, right, titleLines = 1 }) => {
   const { c, s } = useTheme();
   return (
     <View
@@ -78,7 +79,7 @@ export const Header: React.FC<{
     >
       {onBack ? <IconButton icon="chevronLeft" label="Indietro" onPress={onBack} /> : null}
       <View style={{ flex: 1 }}>
-        <T v="h2" numberOfLines={1} accessibilityRole="header">{title}</T>
+        <T v="h2" numberOfLines={titleLines} accessibilityRole="header">{title}</T>
         {subtitle ? <T tone="muted" numberOfLines={1}>{subtitle}</T> : null}
       </View>
       {right}

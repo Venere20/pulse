@@ -449,13 +449,14 @@ export const VisitDetailScreen: React.FC<Props> = ({ visitId, initialTab = 'over
       header={
         <Header
           title="Dettaglio incontro"
+          titleLines={2}
           onBack={onBack}
           right={
-            <IconButton
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><VisitAdultBadge visible={visit.is_adult} /><IconButton
               icon="edit"
               label="Modifica incontro"
               onPress={openEdit}
-            />
+            /></View>
           }
         />
       }
@@ -467,6 +468,7 @@ export const VisitDetailScreen: React.FC<Props> = ({ visitId, initialTab = 'over
             borderRadius: 22,
             overflow: 'hidden',
             backgroundColor: c.surface,
+            position: 'relative',
           }}
         >
           <VisitCover visit={visit} height={176} />
@@ -515,7 +517,6 @@ export const VisitDetailScreen: React.FC<Props> = ({ visitId, initialTab = 'over
         </View>
 
         {/* Titolo principale. */}
-        <VisitAdultBadge visible={visit.is_adult} />
         <T
           v="h2"
           accessibilityRole="header"

@@ -1,3 +1,4 @@
+import { normalizeReleaseSeenId, platformReleaseNotes } from './platformReleaseNotes';
 export interface ReleaseNote {
   id: string;
   date: string;
@@ -7,7 +8,47 @@ export interface ReleaseNote {
 
 // Newest first. Add a unique entry with each user-facing publication; never
 // reuse an id or edit the meaning of an already published entry.
-export const RELEASE_NOTES: readonly ReleaseNote[] = [
+export const RELEASE_NOTES: readonly ReleaseNote[] = platformReleaseNotes([
+  {
+    id: '2026-11-06-pulse-web-senza-limite', date: '2026-11-06',
+    title: 'Rimosso il limite orario sulla web app',
+    changes: ['Il limite di due Pulse all’ora è stato rimosso dalla web app.'],
+  },
+  {
+    id: '2026-11-06-pulse-web-avvisi', date: '2026-11-06',
+    title: 'Pulse sulla web app e avvisi letti',
+    changes: [
+      'Questa versione aveva introdotto il limite di due Pulse all’ora sulla web app, poi rimosso con l’aggiornamento successivo.',
+      'Incontri: aprendo un incontro, il relativo avviso viene segnato come letto anche se torni subito alla Home.',
+      'Il nostro frigo: aprendo la schermata, gli avvisi del Frigo vengono segnati come letti e l’indicatore sulla Home si aggiorna.',
+    ],
+  },
+  {
+    id: '2026-10-31-lavagna-diario-aliscafo', date: '2026-10-31',
+    title: 'La vostra giornata resta nei ricordi',
+    changes: [
+      'Lavagna e Disegna e indovina: corretta la gomma nelle cancellazioni ripetute. Continua a cancellare soltanto la parte toccata dei tuoi tratti.',
+      'Percorsi e tappe: le timeline confermate conservano luoghi, soste, mezzi, orari e alternativa scelta, senza dover ricalcolare quando le riapri.',
+      'I percorsi sono distinti per giornata, andata o ritorno e partecipanti. Puoi riaprire i percorsi conservati; i salvataggi concorrenti sono protetti.',
+      'Ischia Porto ↔ Molo Beverello: puoi aggiungere una tappa in aliscafo in entrambe le direzioni. Il riferimento personale è 33 km e 45 minuti indicativi, senza orari marittimi verificati e senza duplicare i chilometri.',
+      'Le vecchie tratte e le statistiche restano conservate. Gli orari che non erano stati salvati non vengono ricostruiti automaticamente.',
+    ],
+  },
+  {
+    id: '2026-10-31-timeline-percorsi-streak', date: '2026-10-31',
+    title: 'Percorsi più chiari e nuova timeline',
+    changes: [
+      'Percorsi e tappe: nuova timeline compatta, tratte espandibili, arrivo in evidenza e riepilogo con i comandi di calcolo e salvataggio.',
+      'La ricerca distingue stazioni, fermate e locali omonimi, con categoria e zona. Gli identificativi delle stazioni vengono conservati durante il calcolo.',
+      'Treno e metro restano separati: per cambiare mezzo aggiungi una tappa. Gli accessi a piedi restano inclusi.',
+      'I risultati distinguono cammino, attesa iniziale, attesa fra corse, tempo a bordo e cambi. Il totale parte dall’ora scelta, non dalla partenza del primo treno.',
+      'Metro ANM: riferimenti ufficiali per Linea 1 e Linea 6, prime e ultime corse, avvisi datati e chiusure dei corridoi. Le stime sono riconoscibili e i dati mancanti vengono segnalati.',
+      'Aggiungere o togliere l’ultima tappa conserva i tratti precedenti già validi; cambiare una sosta aggiorna soltanto il seguito del percorso.',
+      'Home: indicatore della streak accanto agli avvisi. Toccalo per aprire il riepilogo della giornata e vedere quale Pulse manca.',
+      'Percorsi già confermati e statistiche conservati: le nuove stime vengono salvate soltanto dopo la tua conferma.',
+      'Puoi rileggere questo riepilogo in I tuoi avvisi → Riepilogo degli aggiornamenti.',
+    ],
+  },
   {
     id: '2026-10-30-salvataggi-protetti', date: '2026-10-30',
     title: 'Ricordi e percorsi: salvataggi più sicuri',
@@ -139,9 +180,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       'Preferenze alimentari: nelle Impostazioni puoi compilare la tua scheda e leggere quella del partner, comprese le eccezioni.',
     ],
   },
-];
+]);
 
 export function unseenReleases(seenId: string | null, releases = RELEASE_NOTES): readonly ReleaseNote[] {
+  seenId = normalizeReleaseSeenId(seenId);
   if (!releases.length || seenId === releases[0].id) return [];
   const seen = releases.findIndex(release => release.id === seenId);
   return seen < 0 ? releases.slice(0, 1) : releases.slice(0, seen);

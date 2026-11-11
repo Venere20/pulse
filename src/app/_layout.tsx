@@ -19,10 +19,11 @@ import { AppUpdateNotice } from '../features/updates/AppUpdateNotice';
 import { CategoryNotificationsProvider } from '../features/inbox/CategoryNotifications';
 import { ReleaseNotesNotice } from '../features/updates/ReleaseNotesNotice';
 import { WebHistoryRecovery } from '../navigation/WebHistoryRecovery';
-const screenLayout = ({ children }: { children: React.ReactNode }) => <ScreenActivity>{children}</ScreenActivity>;
+import { PersonalPauseProvider, PersonalPauseGate, PersonalPauseHidden } from '../features/personalPause/PersonalPause';
+const screenLayout = ({ children }: { children: React.ReactNode }) => <ScreenActivity><PersonalPauseGate>{children}</PersonalPauseGate></ScreenActivity>;
 export default function RootLayout() {
-    return <SafeAreaRoot><ThemeProvider><ToastProvider><AuthProvider><AuthGate><AppDataProvider>
+    return <SafeAreaRoot><ThemeProvider><ToastProvider><AuthProvider><AuthGate><AppDataProvider><PersonalPauseProvider>
  <WebHistoryRecovery /><SaveOwnerSync /><DraftLifecycle /><NotificationBridge /><CheckinReminderSync />
- <GamesProvider><BadgesProvider><CategoryNotificationsProvider><DataLoadBanner /><ConfirmationHost /><Stack screenLayout={screenLayout} screenOptions={{ headerShown: false }}/><AppUpdateNotice /><ReleaseNotesNotice /></CategoryNotificationsProvider></BadgesProvider></GamesProvider>
- </AppDataProvider></AuthGate></AuthProvider></ToastProvider></ThemeProvider></SafeAreaRoot>;
+ <GamesProvider><BadgesProvider><CategoryNotificationsProvider><DataLoadBanner /><ConfirmationHost /><Stack screenLayout={screenLayout} screenOptions={{ headerShown: false }}/><PersonalPauseHidden><AppUpdateNotice /><ReleaseNotesNotice /></PersonalPauseHidden></CategoryNotificationsProvider></BadgesProvider></GamesProvider>
+ </PersonalPauseProvider></AppDataProvider></AuthGate></AuthProvider></ToastProvider></ThemeProvider></SafeAreaRoot>;
 }

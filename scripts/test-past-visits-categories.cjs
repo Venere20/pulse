@@ -7,6 +7,8 @@ assert.ok(matches('/play/tris','/play/tris'));assert.ok(!matches('/play/tris','/
 assert.ok(!opened('/play/tris','/game'));assert.ok(opened('/play/tris','/play/tris'));
 assert.ok(!matches('/proposte/abcd','/meetings'));assert.ok(matches('/proposte/abcd','/proposte'));
 assert.ok(matches('/visit/abcd?tab=expenses','/meetings'));assert.ok(opened('/visit/abcd?tab=expenses','/visit/abcd'));
+assert.ok(opened('/meetings','/visit/abcd'));assert.ok(!opened('/visit/abcd','/meetings'));
+assert.ok(!opened('/visit/abcd','/visit/dcba'));assert.ok(opened('/frigo','/frigo'));assert.ok(!opened('/frigo','/'));
 assert.ok(matches('/frigo','/frigo'));assert.ok(!matches('/frigo','/game'));
 assert.ok(!matches('/storia','/memories'));assert.ok(matches('/storia','/storia'));assert.ok(!matches('https://evil.test/play/tris','/game'));
 for (const path of ['/capsule','/canvas']) for (const link of [path,'/per-noi','/memories','/game','/']) assert.equal(matches(path,link),false,'Excluded sections never show a dot');

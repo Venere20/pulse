@@ -112,6 +112,7 @@ export function CanvasScreen() {
     const erasing = useRef(false);
     const lastErasePoint = useRef<readonly number[] | null>(null);
     const eraseChanges = useRef(new Map<string, number[]>());
+    const eraserWarning = useRef(false);
     const lastCheckpoint = useRef('');
 
     const channel = useRef<RealtimeChannel | null>(null);
@@ -309,16 +310,18 @@ export function CanvasScreen() {
         const cut = [...(last ?? end), ...end, ERASER_RADIUS];
         lastErasePoint.current = end;
         board.current = board.current.map(stroke => {
-            const next = erasePortion(stroke, d.userId, cut);
+            let next: Stroke;
+            try { next=erasePortion(stroke,d.userId,cut); }
+            catch(error){if(!eraserWarning.current){eraserWarning.current=true;toast.error(error instanceof Error?error.message:'Cancellazione non riuscita');}return stroke;}
             if (next === stroke) return stroke;
-            if (!stroke.ephemeral) eraseChanges.current.set(stroke.id, [...(eraseChanges.current.get(stroke.id) ?? []), ...cut]);
+            if (!stroke.ephemeral) eraseChanges.current.set(stroke.id, next.erasures!);
             emit({ kind: 'erase', id: stroke.id, points: cut }); return next;
         });
         update();
     };
     const grant = (x: number, y: number) => {
         if (!drawingEnabled) return;
-        if (tool === 'eraser') { erasing.current = true; lastErasePoint.current = null; setDrawing(true); eraseAt(x, y); return; }
+        if (tool === 'eraser') { eraserWarning.current=false; erasing.current = true; lastErasePoint.current = null; setDrawing(true); eraseAt(x, y); return; }
         pointCount.current = board.current.reduce((sum, stroke) => sum + stroke.points.length / 2, 0);
         if (board.current.length >= 60 || pointCount.current >= 3000) { toast.error('Lavagna piena: salva il disegno e pulisci per continuare.'); return; }
         setDrawing(true);

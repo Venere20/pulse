@@ -1,11 +1,11 @@
 const fs=require('fs'),vm=require('vm'),ts=require('typescript'),assert=require('node:assert/strict');
 function load(file,mocks={}){const m={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:m,exports:m.exports,require:n=>mocks[n],Date,console,setTimeout});return m.exports;}
 (async()=>{
- const session=load('src/services/localReminderSession.ts');const pending=new Map();let complete;let delayed=false;let cancelled=0,dismissed=0;
+ const quiet={personalPauseQuiet:()=>false};const queue=load('src/services/nativePushQueue.ts');const session=load('src/services/localReminderSession.ts',{'../features/personalPause/runtime':quiet});const pending=new Map();let complete;let delayed=false;let cancelled=0,dismissed=0;
  const api={setNotificationHandler(){},SchedulableTriggerInputTypes:{DATE:'date'},getAllScheduledNotificationsAsync:async()=>[...pending.values()],getPermissionsAsync:async()=>({granted:true}),
  cancelScheduledNotificationAsync:async id=>pending.delete(id),cancelAllScheduledNotificationsAsync:async()=>{cancelled++;pending.clear()},dismissAllNotificationsAsync:async()=>{dismissed++},
  scheduleNotificationAsync:async n=>{if(delayed)await new Promise(r=>complete=r);pending.set(n.identifier,n)}};
- const mocks={'expo-device':{},'expo-notifications':api,'react-native':{Platform:{OS:'ios'}},'../config/supabase':{supabase:{rpc:async()=>({error:null})}},'./gameActivity':{suppressGameNotice:()=>false},'./localReminderSession':session};
+ const mocks={'../features/personalPause/runtime':quiet,'./nativePushQueue':queue,'expo-device':{},'expo-notifications':api,'react-native':{Platform:{OS:'ios'}},'../config/supabase':{supabase:{rpc:async()=>({error:null})}},'./gameActivity':{suppressGameNotice:()=>false},'./localReminderSession':session};
  const n=load('src/services/notification.ts',mocks);const checkin=load('src/features/checkin/reminders.ts',{'react-native':mocks['react-native'],'expo-notifications':api,'../../services/localReminderSession':session});
  const day=new Date(Date.now()+3*86400000).toISOString().slice(0,10),visit={id:'test',title:'Test',start_date:day,end_date:day};
  session.activateLocalReminders('A');await n.scheduleVisitReminder(visit);assert.equal(pending.size,1);

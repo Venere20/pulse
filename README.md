@@ -1,19 +1,65 @@
 # Pulse
 
-Uno spazio personale per una coppia: incontri, ricordi privati, desideri, Pulse, giochi e attività condivise. Applicazione Expo SDK 57 / React Native per Android e webapp iPhone.
+Pulse è un’app per organizzare la vita di coppia e tenere insieme incontri, ricordi e attività condivise. Il progetto usa un’unica base di codice per l’app Android e la web app installabile, utilizzabile anche su iPhone.
 
-## Avvio
+## Cosa puoi fare
 
-Node.js e npm: eseguire npm ci, configurare .env partendo da .env.example, poi npm start. Typecheck: npm run typecheck; lint: npm run lint. Per Android configurare il proprio google-services.json, progetto Firebase ed EAS. Non sono inclusi credenziali, contenuti degli utenti, allegati, backup o storia Git privata. Le migrazioni includono funzioni storiche superate da quelle successive: verificarle prima di applicarle a una nuova installazione.
+- Inviare un **Pulse** al partner, aggiungere un messaggio, rispondere e ritrovare gli avvisi nella cronologia.
+- Proporre date, pianificare **incontri** e tappe, consultare il punto di incontro, tenere una lista per la valigia e registrare le spese.
+- Salvare **ricordi** con foto, conservare desideri e ricorrenze e preparare capsule del tempo.
+- Usare la **lavagna condivisa** in tempo reale, lasciare post-it sul Frigorifero, giocare insieme o in solitaria e condividere il proprio umore.
+- Avviare un **check-in di arrivo** con promemoria per chi viaggia e un avviso al partner se l’arrivo resta da confermare.
 
-## Percorsi
+## Come funziona
 
-Il backend journey-plan autentica l’utente e verifica l’accesso all’incontro. Richieste solo su azione esplicita, massimo 120 al giorno per installazione, una al secondo; cache in memoria cinque minuti, senza archiviazione delle risposte complete. La sorgente di calcolo MOTIS viene usata per stime geometriche: nessun fallback in linea d’aria. L’aliscafo Ischia–Beverello usa un riferimento personale dichiarato di 33 km, non un orario verificato. I tratti condivisi contano una volta; andata e ritorno sono distinti. Nessun GPS o monitoraggio nascosto.
+L’utente accede tramite Supabase Auth e viene associato a un profilo della coppia. L’app legge e aggiorna i dati attraverso Supabase. Le regole di accesso di PostgreSQL limitano la visibilità dei dati e i file privati vengono aperti tramite accesso autorizzato. Supabase Realtime sincronizza attività come la lavagna e aggiorna le schermate quando cambiano i dati condivisi. Le funzioni server gestiscono le notifiche, le operazioni pianificate e le chiamate ai servizi esterni.
 
-Servizio [Transitous](https://transitous.org/api/): uso pubblico non commerciale, aperto e leggero, best effort; può essere interrotto. Il software è MIT; questo non autorizza usi commerciali del servizio Transitous. Per carichi elevati o uso commerciale configurare un servizio appropriato. Contatto: aprire una issue in questo repository.
+| Tecnologia | Utilizzo |
+| --- | --- |
+| **Expo SDK 57, React Native, React e TypeScript** | Interfaccia condivisa fra Android e browser, con React Native Web per la web app. |
+| **Expo Router** | Navigazione e percorsi definiti dai file in `src/app/`. |
+| **Supabase** | PostgreSQL, Auth, Row Level Security, Storage, Realtime ed Edge Functions in Deno. |
+| **Cloudflare Pages, manifest e service worker** | Hosting e installazione della web app, aggiornamento dei contenuti web e notifiche web push. |
+| **Expo Application Services (EAS) e Firebase Cloud Messaging** | Build e aggiornamenti Android tramite EAS, con notifiche push tramite Expo e FCM. |
+| **MOTIS e Transitous** | Ricerca e stima dei percorsi con i mezzi pubblici. |
+| **ESLint, TypeScript e PGlite** | Analisi del codice e test locali, comprese le verifiche di regole SQL. |
 
-Dati: [fonti Transitous](https://transitous.org/sources/) e [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Le licenze dei singoli feed e ODbL restano applicabili ai dati. Dipendenze installate tramite npm mantengono le rispettive licenze. Non si distribuisce una copia del database cartografico o degli orari.
+## Avvio locale
 
-## Sicurezza
+Installa Node.js e npm, poi installa le dipendenze con `npm ci`.
 
-Configurare Auth, RLS e bucket privati su un proprio progetto Supabase. Non inserire service role, segreti push, token o password nel client. La pubblicazione del codice non pubblica i contenuti dell’installazione originale. Nessuna demo Rottura è inclusa nell’app.
+### Demo senza account Supabase
+
+```sh
+npm run build:web -- --output-dir .feature-build/design-system-2-web
+node scripts/serve-local-demo.cjs
+```
+
+Apri `http://127.0.0.1:4178/` e accedi con **admin / admin**. La demo usa dati fittizi e simula le operazioni di base nel browser. Realtime, notifiche e funzioni server richiedono un backend configurato.
+
+### Collegamento a un backend
+
+1. Copia `.env.example` in `.env.local` e imposta URL Supabase e chiave pubblica. Imposta la chiave VAPID pubblica se abiliti le notifiche web.
+2. Configura Supabase Auth, profili, regole di accesso e archivi privati. Le migrazioni pubblicate partono da uno schema preesistente, quindi una nuova installazione richiede anche una baseline compatibile.
+3. Esegui `npm run web` per lo sviluppo web. Per Android, configura un tuo progetto EAS e Firebase, fornisci `google-services.json` e avvia la build di sviluppo.
+
+Conserva le chiavi di servizio e i segreti push nelle impostazioni server. Le variabili `EXPO_PUBLIC_*` sono leggibili nel codice distribuito al client.
+
+## Struttura e verifiche
+
+- `src/app/` contiene le rotte, `src/features/` le funzionalità e `src/components/` i componenti condivisi.
+- `supabase/migrations/` contiene le modifiche SQL e `supabase/functions/` le funzioni server.
+- `public/` contiene il manifest, il service worker e le icone della web app.
+- `scripts/` contiene i comandi di supporto e i test.
+
+```sh
+npm run typecheck
+npm run lint
+npm run test:features
+```
+
+## Percorsi e licenze
+
+Pulse calcola i percorsi quando l’utente lo richiede e distingue le tappe personali da quelle condivise. Il riferimento Ischia–Beverello di 33 km è una stima personale. I risultati del trasporto pubblico dipendono dai dati disponibili presso il fornitore.
+
+Il codice pubblico è distribuito con [licenza MIT](LICENSE). L’uso dell’[API pubblica di Transitous](https://transitous.org/api/) è soggetto alle condizioni del servizio. I dati cartografici e di trasporto seguono le licenze delle [fonti Transitous](https://transitous.org/sources/) e di [OpenStreetMap](https://www.openstreetmap.org/copyright).

@@ -16,6 +16,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { confirmAction } from '../utils/confirm';
 import { PreferencesSection } from '../features/PreferencesSection';
 import { FoodPreferencesSection } from '../features/food/FoodPreferencesSection';
+import { PersonalPauseSettings } from '../features/personalPause/PersonalPause';
 
 export const SettingsScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
@@ -119,6 +120,7 @@ export const SettingsScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => 
 
   return (
     <Screen header={<Header title="Impostazioni" onBack={onBack} />}>
+      <PersonalPauseSettings />
       <Card>
         <SectionTitle title="Il tuo profilo" />
         <View style={{ gap: s.md }}>
