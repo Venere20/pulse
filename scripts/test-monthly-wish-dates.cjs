@@ -15,12 +15,12 @@ const both=[...links,{visit_id:later.id,bucket_item_id:wish.id}];
 assert.equal(recap('2026-09',[later,outing],[wish],both).wishes.length,1);
 assert.equal(recap('2026-10',[later,outing],[wish],both).wishes.length,0,'Earliest linked concluded date wins independently of row order');
 const manual={...outing,timing_mode:'manual',status:'planned',started_at:'2026-09-30T20:00:00Z',ended_at:'2026-09-30T22:30:00Z'};
-assert.equal(recap('2026-10',[manual]).wishes.length,1,'Actual end uses Rome timezone (October 1)');
-assert.equal(recap('2026-09',[manual]).wishes.length,0);
+assert.equal(recap('2026-09',[manual]).wishes.length,1,'Actual start uses Rome timezone (September 30)');
+assert.equal(recap('2026-10',[manual]).wishes.length,0);
 for(const v of [{...outing,timing_mode:'manual',status:'planned'}, {...outing,timing_mode:'manual',status:'planned',started_at:'2026-09-10T10:00:00Z'}, {...outing,start_date:'2026-10-29',end_date:'2026-10-29',status:'planned'}]){
  assert.equal(recap('2026-09',[v]).wishes.length,0);assert.equal(recap('2026-10',[v]).wishes.length,1,'An uncompleted/future link cannot shift completion');
 }
 assert.equal(recap('2026-10',[],[{...wish,completed_at:'not-a-date'}],[]).wishes.length,0);
 const cross={...outing,start_date:'2026-09-30',end_date:'2026-10-01'};
-assert.equal(recap('2026-10',[cross]).wishes.length,1);assert.equal(recap('2026-09',[cross]).wishes.length,0,'An outing across months attributes fulfillment to its last day');
+assert.equal(recap('2026-09',[cross]).wishes.length,1);assert.equal(recap('2026-10',[cross]).wishes.length,0,'An outing across months attributes fulfillment to its first day');
 console.log('PASS monthly wishes: historical linked outing, independent fallback, null/invalid dates, completion flag, multiple links, actual end/Rome timezone, ongoing/future links and cross-month outing.');

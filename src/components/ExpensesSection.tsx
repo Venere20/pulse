@@ -1,11 +1,11 @@
 import { trackResult } from '../services/saveState';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { View, Platform, TouchableOpacity } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { supabase } from '../config/supabase';
 import { Visit, Expense, Settlement, EXPENSE_CATEGORIES, ExpenseCategory } from '../types/travel';
-import { computeBalance, categoryTotals, expenseCategory } from '../utils/settlement';
+import { computeBalance, categoryTotals, expenseCategory, parseRepayment } from '../utils/settlement';
 import { buildVisitReportHtml } from '../utils/report';
 import { printWebReport } from '../utils/printWebReport';
 import { confirmAction } from '../utils/confirm';
@@ -27,7 +27,7 @@ interface Props {
   onChanged: () => void;
 }
 
-const eur = (n: number) => `€ ${Number(n).toFixed(2)}`;
+const eur = (n: number) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 
 export const ExpensesSection: React.FC<Props> = ({ visit, userId, partnerId, expenses, settlements, onChanged }) => {
   const { c, s } = useTheme();
@@ -44,6 +44,9 @@ export const ExpensesSection: React.FC<Props> = ({ visit, userId, partnerId, exp
   const [paidBy, setPaidBy] = useState<string>(userId);
   const [filter, setFilter] = useState<ExpenseCategory | null>(null);
   const [busy, setBusy] = useState(false);
+  const [repaymentSheet, setRepaymentSheet] = useState(false);
+  const [repaymentAmount, setRepaymentAmount] = useState('');
+  const savingRepayment = useRef(false);
 
   const balance = useMemo(() => computeBalance(expenses, settlements, userId), [expenses, settlements, userId]);
   const cats = useMemo(() => categoryTotals(expenses), [expenses]);
@@ -102,28 +105,33 @@ export const ExpensesSection: React.FC<Props> = ({ visit, userId, partnerId, exp
     onChanged();
   };
 
-  const settleUp = async () => {
-    if (balance.net === 0) return;
+  const settleUp = async (value: number) => {
+    if (savingRepayment.current || balance.net === 0) return;
+    if (!Number.isFinite(value) || value <= 0 || value > Math.abs(balance.net)) {
+      toast.error('Inserisci un importo positivo non superiore al saldo residuo');
+      return;
+    }
+    savingRepayment.current = true;
+    try {
     const ok = await confirmAction(
-      'Pareggia i conti',
+      'Registra rimborso',
       balance.net > 0
-        ? `Confermi che ${partnerName} ti ha saldato ${eur(balance.net)}?`
-        : `Confermi di aver saldato ${eur(-balance.net)} a ${partnerName}?`
+        ? `Confermi che ${partnerName} ti ha restituito ${eur(value)}?`
+        : `Confermi di aver restituito ${eur(value)} a ${partnerName}?`
     );
     if (!ok) return;
     setBusy(true);
-    const { error } = await trackResult(() => supabase.from('settlements').insert([
-      {
-        visit_id: visit.id,
-        from_user_id: balance.net < 0 ? userId : partnerId,
-        to_user_id: balance.net < 0 ? partnerId : userId,
-        amount: Math.abs(balance.net),
-      },
-    ]));
-    setBusy(false);
-    if (error) return toast.error("Impossibile registrare il saldo: " + error.message);
-    toast.success('Conti pareggiati');
+    const { error } = await trackResult(() => supabase.rpc('register_visit_settlement', {
+      p_visit: visit.id, p_amount: value, p_expected_net: balance.net,
+    }));
+    if (error) { onChanged(); return toast.error("Impossibile registrare il saldo: " + error.message); }
+    setRepaymentSheet(false);
+    setRepaymentAmount('');
+    toast.success(value === Math.abs(balance.net) ? 'Conti pareggiati' : 'Rimborso registrato');
     onChanged();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Impossibile registrare il rimborso');
+    } finally { savingRepayment.current = false; setBusy(false); }
   };
 
   const exportPdf = async () => {
@@ -159,7 +167,7 @@ export const ExpensesSection: React.FC<Props> = ({ visit, userId, partnerId, exp
           Totale {eur(balance.total)} · quota a testa {eur(balance.total / 2)} · pagato da te {eur(balance.paidByMe)}, da {partnerName} {eur(balance.paidByPartner)}
         </T>
         <View style={{ flexDirection: 'row', gap: s.sm, marginTop: s.md, flexWrap: 'wrap' }}>
-          {balance.net !== 0 && <Button label="Pareggia i conti" icon="check" onPress={settleUp} loading={busy} />}
+          {balance.net !== 0 && <><Button label="Registra rimborso" onPress={() => { setRepaymentAmount(''); setRepaymentSheet(true); }} disabled={busy} /><Button label="Pareggia i conti" icon="check" onPress={() => settleUp(Math.abs(balance.net))} loading={busy} /></>}
           <Button label="Report PDF" icon="download" variant="secondary" onPress={exportPdf} loading={busy} />
         </View>
         {settlements.length > 0 && (
@@ -224,6 +232,16 @@ export const ExpensesSection: React.FC<Props> = ({ visit, userId, partnerId, exp
         )}
       </Card>
 
+      <BottomSheet visible={repaymentSheet} title="Registra rimborso" onClose={() => { if (!busy) setRepaymentSheet(false); }}
+        footer={<Button label="Conferma rimborso" loading={busy} disabled={busy || parseRepayment(repaymentAmount, Math.abs(balance.net)) === null} onPress={() => {
+          const value = parseRepayment(repaymentAmount, Math.abs(balance.net));
+          if (value !== null) void settleUp(value);
+        }} />}>
+        <T>{balance.net > 0 ? `${partnerName} restituisce a te` : `Restituisci a ${partnerName}`}</T>
+        <Input label="Importo restituito (€)" keyboardType="decimal-pad" value={repaymentAmount} onChangeText={setRepaymentAmount} />
+        <T tone="muted">Saldo attuale: {eur(Math.abs(balance.net))}</T>
+        {parseRepayment(repaymentAmount, Math.abs(balance.net)) !== null && <T>Resteranno {eur(Math.abs(balance.net) - parseRepayment(repaymentAmount, Math.abs(balance.net))!)}</T>}
+      </BottomSheet>
       <BottomSheet
         visible={sheet}
         title={editing ? 'Modifica spesa' : 'Nuova spesa'}

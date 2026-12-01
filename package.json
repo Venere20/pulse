@@ -50,6 +50,9 @@
     "build:web": "expo export --platform web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
+    "verify": "node scripts/verify-release.cjs",
+    "test:capsules": "node scripts/test-capsule-reading.cjs && node scripts/test-capsule-confirmation.cjs",
+    "test:monthly-settlements": "node scripts/test-monthly-settlements.cjs && node scripts/test-monthly-wish-dates.cjs && node scripts/test-partial-settlement-ui.cjs",
     "test:features": "node scripts/test-drafts.cjs && node scripts/test-features.cjs && node scripts/test-feature-database.cjs && node scripts/test-deep-talk-state.cjs && node scripts/test-notification-batches.cjs && node scripts/test-feature-worker.cjs"
   },
   "private": true

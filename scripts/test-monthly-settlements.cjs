@@ -1,0 +1,28 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
+function load(file){const m={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:m,exports:m.exports,require:name=>load(path.resolve(path.dirname(file),name+'.ts'))});return m.exports;}
+const {formatDateRangeIt}=load('src/utils/dates.ts');
+assert.equal(formatDateRangeIt('2026-12-05','2026-12-05'),'05/12/2026');
+assert.equal(formatDateRangeIt('2026-12-31','2027-01-02'),'Dal 31/12/2026 al 02/01/2027');
+const {monthlyRecap}=load('src/features/recap/logic.ts');
+const halloween={id:'h',title:'Halloween',start_date:'2026-10-31',end_date:'2026-11-01',status:'concluded'};
+const visits=[halloween,{id:'early',start_date:'2026-10-01',end_date:'2026-10-01'},{id:'late',start_date:'2026-10-20',end_date:'2026-10-20'}];
+const wish={id:'w',is_completed:true,completed_at:'2026-11-02T10:00:00Z'};
+const links=[{visit_id:'h',bucket_item_id:'w'}];
+const expenses=[{visit_id:'h',date:'2026-10-31',amount:10},{visit_id:'h',date:'2026-11-01',amount:20}];
+const oct=monthlyRecap('2026-10','2026-11-30',visits,expenses,[wish],links);
+const nov=monthlyRecap('2026-11','2026-11-30',visits,expenses,[wish],links);
+assert.equal(oct.meetings.map(v=>v.id).join(','),'h,late,early');
+assert.equal(nov.meetings.length,0);assert.equal(oct.days,3);assert.equal(nov.days,1);
+assert.equal(oct.spent,10);assert.equal(nov.spent,20);assert.equal(oct.wishes.length,1);assert.equal(nov.wishes.length,0);
+assert.equal(visits[0].id,'h','Input order is unchanged');
+const {computeBalance,parseRepayment}=load('src/utils/settlement.ts');
+const costs=[{amount:33.50,paid_by:'B'}],repayments=[{amount:2,from_user_id:'A',to_user_id:'B'}];
+assert.equal(computeBalance(costs,[],'A').net,-16.75);
+assert.equal(computeBalance(costs,repayments,'A').net,-14.75);
+assert.equal(computeBalance(costs,repayments,'B').net,14.75);
+assert.equal(computeBalance(costs,[...repayments,{amount:14.75,from_user_id:'A',to_user_id:'B'}],'A').net,0);
+assert.equal(parseRepayment('2,00',16.75),2);assert.equal(parseRepayment('14.75',14.75),14.75);
+for(const bad of ['','0','-2','2abc','2,001','1e2','NaN','Infinity','17'])assert.equal(parseRepayment(bad,16.75),null,bad);
+const {buildVisitReportHtml}=load('src/utils/report.ts');
+assert.ok(buildVisitReportHtml(halloween,costs,repayments,'A','B',{A:'A',B:'B'}).includes('14,75'));
+console.log('PASS: Italian date ranges; Halloween October-only cards/wishes; descending meetings; cross-month days and expenses; partial/full repayments, validation, both partners and PDF balance.');

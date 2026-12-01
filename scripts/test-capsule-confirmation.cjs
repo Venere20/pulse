@@ -4,9 +4,26 @@ const{PGlite}=require('@electric-sql/pglite');
  const vars={A:'11111111-1111-4111-8111-111111111111',B:'22222222-2222-4222-8222-222222222222',AA:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',BB:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'};
  let setup=fs.readFileSync('scripts/test-feature-database.cjs','utf8').match(/await db.exec\(`([\s\S]*?)`\);/)[1];for(const[k,v]of Object.entries(vars))setup=setup.replaceAll('${'+k+'}',v);await db.exec(setup);
  for(const f of fs.readdirSync('supabase/migrations').filter(f=>f.startsWith('20261010')||f.startsWith('20261011')).sort())await db.exec(fs.readFileSync(path.join('supabase/migrations',f),'utf8'));
- for(const f of ['20261017000000_story_photos.sql','20261018120000_capsule_story_photo_layouts.sql','20261018140000_capsule_photo_confirmation.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+f,'utf8'));
+ for(const f of ['20261017000000_story_photos.sql','20261018120000_capsule_story_photo_layouts.sql','20261018140000_capsule_photo_confirmation.sql','20261126194255_capsules_remove_minimum_delay.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+f,'utf8'));
  const login=uid=>db.exec(`reset role;set role authenticated;set request.jwt.claim.sub='${uid}';`);
  const one=async(q,a=[])=>(await db.query(q,a)).rows[0];await login(vars.AA);
+
+ // Short future schedules are valid; past/null dates and premature reads remain blocked.
+ const timed=(await one('select create_capsule_draft()id')).id;
+ for(const seconds of [30,60,540]) {
+  await db.query("select seal_capsule_v3($1,'Presto','date',now()+make_interval(secs=>$2),null,null,'Testo futuro','{}','{}',false)",[timed,seconds]);
+  assert.equal((await one('select capsule_is_open($1) as unlocked',[timed])).unlocked,false);
+ }
+ for(const value of [null,'2000-01-01T00:00:00Z']) await assert.rejects(db.query("select seal_capsule_v3($1,'Passato','date',$2,null,null,'Testo','{}','{}',false)",[timed,value]),/data e un orario futuri/);
+ await login(vars.BB);
+ assert.equal((await db.query('select * from capsule_contents where capsule_id=$1',[timed])).rows.length,0);
+ await assert.rejects(db.query('select open_capsule($1,false)',[timed]),/ancora sigillata/);
+ await db.exec('reset role');
+ await db.query("update time_capsules set unlock_at=now()-interval '1 second' where id=$1",[timed]);
+ await login(vars.BB);
+ await db.query('select open_capsule($1,false)',[timed]);
+ assert.equal((await one('select body from capsule_contents where capsule_id=$1',[timed])).body,'Testo futuro');
+ await login(vars.AA);
  const id=(await one('select create_capsule_draft()id')).id,original=id+'/old.jpg',added=id+'/new.jpg';
  await db.query('select set_capsule_photos($1,$2)',[id,[original]]);await db.query("insert into storage.objects(bucket_id,name)values('capsules',$1)",[original]);
  await db.query("select seal_capsule($1,'Originale','manual',null,null,'Quando vuoi','Testo originale',false)",[id]);

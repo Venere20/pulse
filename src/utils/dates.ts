@@ -24,3 +24,6 @@ export const formatDateIt = (s?: string | null) => {
   const d = parseLocalDate(s);
   return isNaN(d.getTime()) ? s : d.toLocaleDateString('it-IT');
 };
+
+export const formatDateRangeIt = (start: string, end: string) =>
+  start === end ? formatDateIt(start) : `Dal ${formatDateIt(start)} al ${formatDateIt(end)}`;

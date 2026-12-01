@@ -10,6 +10,7 @@ import { featureRpc, useFeatureRows } from '../useFeatureRows';
 import { confirmAction } from '../../utils/confirm';
 import { useProgressiveItems } from '../../hooks/useProgressiveItems';
 import { ProposalWishPicker } from './ProposalWishPicker';
+import { formatDateRangeIt } from '../../utils/dates';
 interface Proposal {
     id: string;
     title: string;
@@ -116,7 +117,7 @@ export function ProposalsScreen({ id, initialTitle = '', wish }: {
                 const expired = o.start_date < d.today;
                 const open = proposal.status === 'open' && !expired;
                 const overlap = d.visits.some(v => v.start_date <= o.end_date && v.end_date >= o.start_date);
-                return <Card key={o.id}><T v="title">{o.start_date} → {o.end_date}</T>{overlap && <T tone="muted">Si sovrappone a un incontro esistente.</T>}
+                return <Card key={o.id}><T v="title">{formatDateRangeIt(o.start_date, o.end_date)}</T>{overlap && <T tone="muted">Si sovrappone a un incontro esistente.</T>}
     <T tone="muted">Partner: {choices.find(c => c[0] === partner?.vote)?.[1] ?? 'In attesa'}</T>
     {open ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{choices.map(([vote, label]) => <Chip key={vote} label={label} selected={own?.vote === vote} onPress={() => { if (!busy)
                     void run(() => featureRpc('vote_date_option', { p_option: o.id, p_vote: vote }), refresh); }}/>)}</View> : <T tone="muted">{expired ? 'Date passate' : proposal.status}</T>}
@@ -136,7 +137,7 @@ export function ProposalsScreen({ id, initialTitle = '', wish }: {
   </>}
   {editing && <Card>{!id && <><Input label="Titolo" value={title} onChangeText={setTitle} maxLength={80}/><Input label="Luogo" value={place} onChangeText={setPlace} maxLength={80}/><Input label="Nota" value={note} onChangeText={setNote} maxLength={500} multiline/><ProposalWishPicker items={d.bucket} selected={wishIds} onChange={selectedWishes} busy={busy} /></>}
    <MonthCalendar visits={d.visits} range={range} onPickDay={pick}/>
-   {ranges.map((r, i) => <Chip key={i} label={`${r.start_date} → ${r.end_date} ×`} onPress={() => setRanges(v => v.filter((_, j) => j !== i))}/>)}
+   {ranges.map((r, i) => <Chip key={i} label={`${formatDateRangeIt(r.start_date, r.end_date)} ×`} onPress={() => setRanges(v => v.filter((_, j) => j !== i))}/>)}
    {!id && ranges.length < 3 && <Button variant="ghost" disabled={!range.start} label="Aggiungi un altro intervallo" onPress={addRange}/>}
    <Button label={id ? 'Salva opzione' : 'Invia proposta'} loading={busy} disabled={(!id && !title.trim()) || (!range.start && !ranges.length)} onPress={submit}/>
   </Card>}

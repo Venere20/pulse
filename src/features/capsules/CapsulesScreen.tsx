@@ -72,11 +72,12 @@ export function CapsulesScreen() {
         }
         setPaths(previous => previous.filter(value => value !== path));
     });
-    const startNew = () => { setId(null); setLabel(''); setBody(''); setPaths([]); setPhotoSettings({}); setPhotoEditing(null); setKind('date'); setDate(''); setVisit(null); setHint(''); setNotify(false); setEditing(true); setStep(0); };
+    const startNew = () => { setOpened(null); setId(null); setLabel(''); setBody(''); setPaths([]); setPhotoSettings({}); setPhotoEditing(null); setKind('date'); setDate(''); setVisit(null); setHint(''); setNotify(false); setEditing(true); setStep(0); };
     const fetchContent = async (cid: string) => { const r = await supabase.from('capsule_contents').select('*').eq('capsule_id', cid).single(); if (r.error)
         throw new Error(r.error.message); return r.data as Content; };
     const edit = (c: Capsule) => run(async () => {
         const content = await fetchContent(c.id);
+        setOpened(null);
         setId(c.id);
         setLabel(c.label ?? '');
         setBody(content.body ?? '');
@@ -129,6 +130,8 @@ export function CapsulesScreen() {
             const instant = romeMoment(date.slice(0, 10), date.slice(11));
             if (!Number.isFinite(instant))
                 throw new Error('Data non valida');
+            if (instant <= Date.now())
+                throw new Error('Scegli una data e un orario futuri');
             at = new Date(instant).toISOString();
         }
         const cid = id ?? await featureRpc<string>('create_capsule_draft');
@@ -146,10 +149,16 @@ export function CapsulesScreen() {
             setOpened(null);
         } }, data.refresh)}/></> : <Button label={c.read_at ? 'Rileggi' : c.unlock_kind === 'manual' ? 'Apri quando vuoi' : 'Apri capsula'} disabled={locked} onPress={() => run(async () => { if (c.unlock_kind === 'manual' && !c.read_at && !await confirmAction('Il momento giusto', 'Vuoi aprire ora questa capsula?', 'Apri'))
             return; await featureRpc('open_capsule', { p_id: c.id, p_unlock_manual: c.unlock_kind === 'manual' }); setOpened(await fetchContent(c.id)); }, data.refresh)}/>}
+   {opened?.capsule_id === c.id && <View style={{ gap: 12 }}>
+    <T v="title">💌 Il messaggio</T>
+    <T>{opened.body}</T>
+    {opened.photo_paths.map(p => <PrivatePhoto key={p} path={p} layout={opened.photo_settings?.[p]}/>)}
+    <Button variant="ghost" label="Chiudi messaggio" onPress={() => setOpened(null)}/>
+   </View>}
   </Card>;
   return <FeatureFrame title="Capsule del tempo" error={data.error} loading={data.loading} onRefresh={data.refresh}
-    list={{ label: "Elenco capsule", items: page.visible, keyExtractor: c => c.id, renderItem: renderRow, empty: <T tone="muted">Nessuna capsula in questa sezione.</T>, after: page.hasMore ? <><T tone="muted">{page.count} di {page.total} capsule</T><Button label="Mostra altre capsule" variant="secondary" onPress={page.showMore} /></> : null }}>
-  <Button label="Crea una capsula" disabled={locked || editing} onPress={startNew}/><View style={{ flexDirection: 'row', gap: 8 }}><Chip label="Per te" selected={filter === 'received'} onPress={() => setFilter('received')}/><Chip label="Le tue" selected={filter === 'sent'} onPress={() => setFilter('sent')}/></View>
+    list={{ label: "Elenco capsule", items: page.visible, extraData: opened, keyExtractor: c => c.id, renderItem: renderRow, empty: <T tone="muted">Nessuna capsula in questa sezione.</T>, after: page.hasMore ? <><T tone="muted">{page.count} di {page.total} capsule</T><Button label="Mostra altre capsule" variant="secondary" onPress={page.showMore} /></> : null }}>
+  <Button label="Crea una capsula" disabled={locked || editing} onPress={startNew}/><View style={{ flexDirection: 'row', gap: 8 }}><Chip label="Per te" selected={filter === 'received'} onPress={() => { setOpened(null); setFilter('received'); }}/><Chip label="Le tue" selected={filter === 'sent'} onPress={() => { setOpened(null); setFilter('sent'); }}/></View>
   {editing && <Card><T v="title">{step === 0 ? '1 · Il contenuto' : step === 1 ? '2 · Quando si apre' : '3 · Rivedi e sigilla'}</T>
    {step === 0 ? <><Input label="Titolo facoltativo" value={label} onChangeText={setLabel} maxLength={40}/><Input label="Il tuo messaggio" value={body} onChangeText={setBody} maxLength={1000} multiline/><T tone="faint">{body.length}/1000</T>
     {paths.map((path, index) => <View key={path}><PrivatePhoto path={path} layout={photoSettings[path]}/><Button variant="secondary" label={`Inquadra foto ${index + 1}`} disabled={locked} onPress={() => setPhotoEditing(path)}/><Button variant="ghost" label="Rimuovi foto" disabled={locked} onPress={() => removePhoto(path)}/></View>)}
@@ -162,9 +171,6 @@ export function CapsulesScreen() {
    </> : <>{paths.map(path => <PrivatePhoto key={path} path={path} layout={photoSettings[path]}/>)}<T v="title">{label || 'Una sorpresa'}</T><T>{body}</T><T tone="muted">{paths.length} foto · {kind === 'date' ? date : kind === 'manual' ? hint : kind === 'visit' ? d.visits.find(v => v.id === visit)?.title : 'Al prossimo incontro'}</T><Button label="Sigilla capsula" loading={busy} disabled={locked} onPress={seal}/><Button variant="ghost" label="Modifica" onPress={() => setStep(0)}/></>}
    <Button variant="ghost" label="Chiudi" disabled={locked} onPress={closeEditor}/>
   </Card>}
-  {opened && <Card><T v="title">💌 Il messaggio</T><T>{opened.body}</T>{opened.photo_paths.map(p => <PrivatePhoto key={p} path={p} layout={opened.photo_settings?.[p]}/>)}<Button variant="ghost" label="Chiudi messaggio" onPress={() => setOpened(null)}/></Card>}
-
-
   {editing && photoEditing && <StoredPhotoEditor key={photoEditing} bucket="capsules" path={photoEditing} layout={photoSettings[photoEditing]}
     saveHint="Conferma la foto, poi sigilla la capsula per conservare le modifiche. Il partner le vedrà quando potrà aprirla."
     onClose={() => setPhotoEditing(null)} onConfirm={layout => { setPhotoSettings(previous => ({ ...previous, [photoEditing]: layout })); setPhotoEditing(null); }} />}

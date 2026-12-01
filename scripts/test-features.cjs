@@ -18,7 +18,7 @@ const summary=monthlyRecap('2026-02','2026-02-03',[
  {id:'b',start_date:'2026-02-02',end_date:'2026-02-10'},
  {id:'future',start_date:'2026-02-20',end_date:'2026-02-21'}
 ],[{visit_id:'a',date:'2026-02-01',amount:10},{date:'2026-02-01',amount:999}],[]);
-assert.equal(summary.days,3);assert.equal(summary.meetings.length,2);assert.equal(summary.spent,10);
+assert.equal(summary.days,3);assert.equal(summary.meetings.length,1);assert.equal(summary.spent,10);
 const {chooseCandidates,pickCandidate}=load('src/features/choose/logic.ts');
 const wish={id:'a',title:'Cena',category:'restaurant',is_completed:false};
 assert.equal(chooseCandidates([wish],[],[],['a','b'],'all',30,null).length,0);

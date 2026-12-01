@@ -7,11 +7,13 @@ export function shiftMonth(month: string, by: number) {
 }
 export function monthlyRecap(month: string, today: string, visits: Visit[], expenses: Expense[], bucket: BucketItem[], links: VisitBucketLink[] = []) {
   const start = `${month}-01`; const end = shiftMonth(month, 1) + '-01';
-  const meetings = visits.filter(v => v.timing_mode !== 'manual' || !!v.started_at || !!v.ended_at).map(actualVisitDates)
+  const overlappingMeetings = visits.filter(v => v.timing_mode !== 'manual' || !!v.started_at || !!v.ended_at).map(actualVisitDates)
     .map(v => v.timing_mode === 'manual' && v.started_at && !v.ended_at ? { ...v, end_date: today } : v)
     .filter(v => v.start_date < end && v.end_date >= start && v.start_date <= today);
+  const meetings = overlappingMeetings.filter(v => v.start_date >= start)
+    .sort((a, b) => b.start_date.localeCompare(a.start_date) || b.id.localeCompare(a.id));
   const days = new Set<string>();
-  for (const v of meetings) {
+  for (const v of overlappingMeetings) {
     const first = v.start_date > start ? v.start_date : start;
     const last = v.end_date < today ? v.end_date : today;
     for (let stamp = Date.parse(first); stamp <= Date.parse(last) && stamp < Date.parse(end); stamp += 86400000) days.add(new Date(stamp).toISOString().slice(0, 10));
@@ -20,7 +22,7 @@ export function monthlyRecap(month: string, today: string, visits: Visit[], expe
   const spent = expenses.filter(e => e.visit_id && visitIds.has(e.visit_id) && e.date >= start && e.date < end && e.date <= today).reduce((sum, e) => sum + Number(e.amount), 0);
   // Recording an old outing today must not move its fulfilled wishes to today.
   // Use the first concluded outing; keep completed_at as the independent fallback.
-  const concluded = new Map(visits.filter(v => isVisitConcluded(v, today)).map(v => [v.id, actualVisitDates(v).end_date]));
+  const concluded = new Map(visits.filter(v => isVisitConcluded(v, today)).map(v => [v.id, actualVisitDates(v).start_date]));
   const fulfilledDays = new Map<string, string>();
   for (const link of links) {
     const day = concluded.get(link.visit_id);
