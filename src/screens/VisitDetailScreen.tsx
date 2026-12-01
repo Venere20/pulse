@@ -5,6 +5,8 @@ import { journeyDistance, TRAVEL_MODES } from '../features/journeys/model';
 import { JourneySection } from '../features/journeys/JourneySection';
 import { VisitAdultBadge } from '../components/VisitAdultBadge';
 import { VisitActualTimesEditor } from '../features/visits/VisitActualTimesEditor';
+import { DateField } from '../ui/DateField';
+import { validPickerDate } from '../utils/datePicker';
 import * as ImagePicker from 'expo-image-picker';
 import { uploadVisitCover, removeVisitCover } from '../services/visitCovers';
 import { trackResult, uncertainWrite } from '../services/saveState';
@@ -71,7 +73,8 @@ export const VisitDetailScreen: React.FC<Props> = ({ visitId, initialTab = 'over
   const [wishOpen, setWishOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ title: '', location: '', meetingPoint: '', arrival: '', hotel: '', transport: '', notes: '', isAdult: false });
+  const editPending = useRef(false);
+  const [form, setForm] = useState({ title: '', startDate: '', endDate: '', location: '', meetingPoint: '', arrival: '', hotel: '', transport: '', notes: '', isAdult: false });
   const [wishSel, setWishSel] = useState<string[]>([]);
   const [weather, setWeather] = useState<WeatherResult | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
@@ -345,6 +348,8 @@ export const VisitDetailScreen: React.FC<Props> = ({ visitId, initialTab = 'over
   const openEdit = () => {
     setForm({
       title: visit.title,
+      startDate: visit.start_date,
+      endDate: visit.end_date,
       location: visit.location || '',
       meetingPoint: visit.meeting_point || '',
       arrival: visit.arrival_time || '',
@@ -357,39 +362,58 @@ export const VisitDetailScreen: React.FC<Props> = ({ visitId, initialTab = 'over
   };
 
   const saveEdit = async () => {
+    if (editPending.current) return;
     if (!form.title.trim()) return toast.error('Il titolo è obbligatorio');
+    if (!validPickerDate(form.startDate) || !validPickerDate(form.endDate)) return toast.error('Scegli le date di inizio e fine');
+    if (form.endDate < form.startDate) return toast.error("La fine non può precedere l'inizio dell'incontro");
+    editPending.current = true;
     setSaving(true);
-    const payload: Record<string, any> = {
-      title: form.title.trim(),
-      is_adult: form.isAdult,
-      location: form.location.trim() || null,
-      meeting_point: form.meetingPoint.trim() || null,
-      arrival_time: form.arrival.trim() || null,
-      hotel: form.hotel.trim() || null,
-      transport: form.transport || null,
-      notes: form.notes.trim() || null,
-    };
-    let newCoords = coords;
-    if (form.meetingPoint.trim() !== (visit.meeting_point || '')) {
-      // punto cambiato a mano: salviamo le coordinate una volta sola
-      newCoords = form.meetingPoint.trim() ? await getCityCoordinates(form.meetingPoint.trim()) : null;
-      payload.meeting_lat = newCoords ? newCoords.lat : null;
-      payload.meeting_lon = newCoords ? newCoords.lon : null;
-    }
-    const { error } = await trackResult(() => supabase.from('visits').update(payload).eq('id', visit.id));
-    if (error) {
-      setSaving(false);
-      return toast.error('Impossibile aggiornare l’incontro: ' + error.message);
-    }
-    const target = payload.meeting_point || payload.location;
-    if (target && form.meetingPoint.trim() !== (visit.meeting_point || '')) await updateTravelKm(target, newCoords);
     try {
-      await NotificationService.scheduleVisitReminder({ ...visit, ...payload } as Visit, linkedItems.filter((b) => !b.is_completed).map((b) => b.title).slice(0, 2));
-    } catch (e) {}
-    setSaving(false);
-    setEditOpen(false);
-    toast.success('Incontro aggiornato');
-    d.refresh(['visits']);
+      const payload: Record<string, any> = {
+        title: form.title.trim(),
+        is_adult: form.isAdult,
+        location: form.location.trim() || null,
+        meeting_point: form.meetingPoint.trim() || null,
+        arrival_time: form.arrival.trim() || null,
+        hotel: form.hotel.trim() || null,
+        transport: form.transport || null,
+        notes: form.notes.trim() || null,
+      };
+      // Send only changed days: preserve existing timestamps on unrelated edits.
+      if (form.startDate !== visit.start_date) {
+        payload.start_date = form.startDate;
+        payload.reminder_sent_at = null;
+      }
+      if (form.endDate !== visit.end_date) payload.end_date = form.endDate;
+      let newCoords = coords;
+      if (form.meetingPoint.trim() !== (visit.meeting_point || '')) {
+        // punto cambiato a mano: salviamo le coordinate una volta sola
+        newCoords = form.meetingPoint.trim() ? await getCityCoordinates(form.meetingPoint.trim()) : null;
+        payload.meeting_lat = newCoords ? newCoords.lat : null;
+        payload.meeting_lon = newCoords ? newCoords.lon : null;
+      }
+      const { error } = await trackResult(() => supabase.from('visits').update(payload).eq('id', visit.id).select('id').single());
+      if (error) {
+        setSaving(false);
+        return toast.error('Impossibile aggiornare l’incontro: ' + error.message);
+      }
+      const target = payload.meeting_point || payload.location;
+      if (target && form.meetingPoint.trim() !== (visit.meeting_point || '')) {
+        try { await updateTravelKm(target, newCoords); } catch { /* The meeting has already been saved. */ }
+      }
+      try {
+        await NotificationService.scheduleVisitReminder({ ...visit, ...payload } as Visit, linkedItems.filter((b) => !b.is_completed).map((b) => b.title).slice(0, 2));
+      } catch (e) {}
+      setSaving(false);
+      setEditOpen(false);
+      toast.success('Incontro aggiornato');
+      await d.refresh(['visits']);
+    } catch (error) {
+      toast.error("Impossibile completare l'aggiornamento: " + (error instanceof Error ? error.message : String(error)));
+    } finally {
+      editPending.current = false;
+      setSaving(false);
+    }
   };
 
   const openWishes = () => {
@@ -895,10 +919,13 @@ export const VisitDetailScreen: React.FC<Props> = ({ visitId, initialTab = 'over
       <BottomSheet
         visible={editOpen}
         title="Modifica incontro"
-        onClose={() => setEditOpen(false)}
-        footer={<Button label="Salva modifiche" onPress={saveEdit} loading={saving} />}
+        onClose={() => { if (!editPending.current) setEditOpen(false); }}
+        footer={<Button label="Salva modifiche" onPress={saveEdit} loading={saving} disabled={saving} />}
       >
         <Input label="Titolo" value={form.title} onChangeText={(t) => setForm({ ...form, title: t })} />
+        <DateField label="Data di inizio" value={form.startDate} onChange={(startDate) => setForm(current => ({ ...current, startDate, endDate: current.endDate < startDate ? startDate : current.endDate }))} disabled={saving} />
+        <DateField label="Data di fine" value={form.endDate} onChange={(endDate) => setForm(current => ({ ...current, endDate }))} minDate={form.startDate} disabled={saving} />
+        {(visit.started_at || visit.ended_at) && <T tone="muted">Queste sono le date previste. Per correggere quando vi siete incontrati davvero, usa “Modifica inizio e fine effettivi”.</T>}
         <Chip label="Etichetta +18" selected={form.isAdult} onPress={() => setForm({ ...form, isAdult: !form.isAdult })} />
         <Input label="Luogo o città" value={form.location} onChangeText={(t) => setForm({ ...form, location: t })} />
         <Input label="Punto d'incontro" value={form.meetingPoint} onChangeText={(t) => setForm({ ...form, meetingPoint: t })} />

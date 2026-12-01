@@ -23,7 +23,7 @@ if (!process.env.npm_execpath || !fs.existsSync(process.env.npm_execpath)) {
   console.error('Avvia la verifica con npm run verify.');
   process.exit(1);
 }
-for (const task of ['typecheck', 'lint', 'test:capsules', 'test:monthly-settlements', 'test:features', 'build:web']) {
+for (const task of ['typecheck', 'lint', 'test:visit-dates', 'test:capsules', 'test:monthly-settlements', 'test:features', 'build:web']) {
   console.log(`\n--- ${task} ---`);
   const result = spawnSync(process.execPath, [process.env.npm_execpath, 'run', task], {
     cwd: root, stdio: 'inherit', env: { ...process.env, CI: '1' },

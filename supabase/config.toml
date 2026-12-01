@@ -21,3 +21,8 @@ entrypoint = "./functions/feature-worker/index.ts"
 enabled = true
 verify_jwt = true
 entrypoint = "./functions/visit-cover-search/index.ts"
+
+[functions.open-temporary-capsule]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/open-temporary-capsule/index.ts"
