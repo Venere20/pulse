@@ -498,7 +498,7 @@ export const VisitDetailScreen: React.FC<Props> = ({ visitId, initialTab = 'over
           <VisitCover visit={visit} height={176} />
         </View>
         <VisitCoverCredit visit={visit} />
-        {(visit.cover_source === 'personal' || visit.cover_remote_url || (!visit.cover_source && visit.memory_photos?.[0])) && <Button label="Ritaglia e ruota la copertina" icon="edit" variant="secondary" small onPress={() => setCoverCropOpen(true)} />}
+        {(visit.cover_source === 'personal' || visit.cover_remote_url) && <Button label="Ritaglia e ruota la copertina" icon="edit" variant="secondary" small onPress={() => setCoverCropOpen(true)} />}
         <Button
           label="Cambia copertina"
           icon="edit"
@@ -571,7 +571,7 @@ export const VisitDetailScreen: React.FC<Props> = ({ visitId, initialTab = 'over
         )}
       </View>
       <VisitLifecycleCard visit={visit} today={d.today} now={now} onChanged={() => d.refresh(['visits', 'bucket_list'])} />
-      {coverCropOpen && <VisitCoverEditor key={`${visit.cover_source}:${visit.cover_storage_path}:${visit.cover_remote_url}:${visit.memory_photos?.[0]}`} visit={visit} onClose={() => setCoverCropOpen(false)} onChanged={() => d.refresh(['visits'])} />}
+      {coverCropOpen && <VisitCoverEditor key={`${visit.cover_source}:${visit.cover_storage_path}:${visit.cover_remote_url}`} visit={visit} onClose={() => setCoverCropOpen(false)} onChanged={() => d.refresh(['visits'])} />}
       <VisitActualTimesEditor visit={visit} now={now} onChanged={() => d.refresh(['visits', 'bucket_list'])} />
       <SegmentedTabs<Tab>
         tabs={[
@@ -851,7 +851,7 @@ export const VisitDetailScreen: React.FC<Props> = ({ visitId, initialTab = 'over
           />
 
           <Button
-            label="Usa la copertina predefinita"
+            label="Rimuovi foto e usa la copertina predefinita"
             icon="mapPin"
             variant="secondary"
             onPress={useDefaultCover}
