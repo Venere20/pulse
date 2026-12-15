@@ -22,11 +22,6 @@ export function VisitCover({ visit, height = 190, resizeMode }: Props) {
 
   const privateCover = useSignedImage(COVER_BUCKET, source === 'personal' ? storagePath : null);
 
-  if (source === null && visit.memory_photos?.[0]) {
-    return <MemoryPhotoFrame uri={visit.memory_photos[0]} layout={visit.memory_photo_settings?.[visit.memory_photos[0]]}
-      style={{ width: '100%', backgroundColor: c.surfaceAlt }} />;
-  }
-
   let imageUri: string | null = null;
   if (source === 'personal') {
     // Il percorso deve corrispondere prima di mostrare un URL già presente nello stato.

@@ -14,7 +14,7 @@ import { confirmAction } from '../../utils/confirm';
 import { router } from 'expo-router';
 
 import { useToast } from '../../ui/Toast';
-import { CanvasPacket, Stroke, canvasColors, canvasPalette, validCanvasPacket } from './protocol';
+import { MAX_CANVAS_POINTS, MAX_CANVAS_STROKES, CanvasPacket, Stroke, canvasColors, canvasPalette, validCanvasPacket } from './protocol';
 import { CanvasTool, ShapeTool, canvasTools, canvasPoint, shapePoints, hasShapeSize } from './tools';
 import { appendErasures, erasePortion, ERASER_RADIUS } from './eraser';
 import { useUpdateProtection } from '../updates/useUpdateProtection';
@@ -178,7 +178,7 @@ export function CanvasScreen() {
         try { persistence.put(s); lastCheckpoint.current = signature; }
         catch (error) { toast.error(error instanceof Error ? error.message : 'Salvataggio della lavagna non riuscito'); }
     };
-    const emit = (p: Omit<CanvasPacket, 'v' | 'author' | 'session' | 'seq'>) => { if (!online.current || outgoing.current.length >= 200) return false;
+    const emit = (p: Omit<CanvasPacket, 'v' | 'author' | 'session' | 'seq'>) => { if (!online.current || outgoing.current.length >= 320) return false;
         outgoing.current.push(p); return true; };
     const replay = () => { for (const stroke of board.current.filter(s => s.author === d.userId)) {
         for (let i = 0; i < stroke.points.length; i += 200)
@@ -234,8 +234,11 @@ export function CanvasScreen() {
                 if (tombstones.current.has(p.id!))
                     return;
                 let stroke = board.current.find(s => s.id === p.id);
+                const previous = p.offset === 0 && stroke ? stroke.points.length : 0;
+                const count = board.current.reduce((n, item) => n + item.points.length, 0) - previous + p.points!.length;
+                if (count > MAX_CANVAS_POINTS * 2) return;
                 if (p.offset === 0) {
-                    if (!stroke && board.current.length >= 60)
+                    if (!stroke && board.current.length >= MAX_CANVAS_STROKES)
                         return;
                     stroke = { id: p.id!, author: p.author, color: p.color!, width: p.width as 3 | 6 | 12, brush: p.brush as 'ink' | 'neon', points: [], ephemeral: p.ephemeral, expiresAt: p.ephemeral ? now + 10000 : undefined };
                     board.current = board.current.filter(s => s.id !== p.id);
@@ -243,8 +246,7 @@ export function CanvasScreen() {
                 }
                 if (!stroke || stroke.points.length !== p.offset)
                     return;
-                if (board.current.reduce((sum, s) => sum + s.points.length / 2, 0) + p.points!.length / 2 > 3000)
-                    return;
+                pointCount.current = count / 2;
                 stroke.points.push(...p.points!);
                 if (stroke.ephemeral)
                     stroke.expiresAt = now + 10000;
@@ -261,8 +263,8 @@ export function CanvasScreen() {
             emit({ kind: 'hello' });
             replay();
         } });
-        const flush = setInterval(() => { const packet = outgoing.current.shift(); if (packet && online.current)
-            void ch.send({ type: 'broadcast', event: 'draw', payload: { ...packet, ...(persistence.view().epoch !== null ? { epoch: persistence.view().epoch } : {}), v: 1, author: d.userId, session, seq: ++sequence.current } }); }, 50);
+        const flush = setInterval(() => { const packet = outgoing.current.shift(); if (!packet || !online.current) return; const epoch = persistence.view().epoch;
+            void ch.send({ type: 'broadcast', event: 'draw', payload: { ...packet, ...(epoch !== null ? { epoch } : {}), v: 1, author: d.userId, session, seq: ++sequence.current } }); }, 50);
         const durableFlush = setInterval(() => { checkpoint(); void persistence.flush(); }, 750);
         const durableRefresh = setInterval(() => { if (!boardRealtime.current) void currentBoard.refresh(); }, 10000);
         const fade = setInterval(() => { const now = Date.now(); const next = board.current.filter(s => !s.ephemeral || (s.expiresAt ?? 0) > now); if (next.length !== board.current.length) {
@@ -285,7 +287,7 @@ export function CanvasScreen() {
         const point = [canvasPoint(x), canvasPoint(y)];
         if (s.points.length && Math.abs(point[0] - s.points[s.points.length - 2]) + Math.abs(point[1] - s.points[s.points.length - 1]) < 1)
             return;
-        if (pointCount.current >= 3000)
+        if (pointCount.current >= MAX_CANVAS_POINTS)
             return;
         s.points.push(...point);
         pointCount.current++;
@@ -323,7 +325,7 @@ export function CanvasScreen() {
         if (!drawingEnabled) return;
         if (tool === 'eraser') { eraserWarning.current=false; erasing.current = true; lastErasePoint.current = null; setDrawing(true); eraseAt(x, y); return; }
         pointCount.current = board.current.reduce((sum, stroke) => sum + stroke.points.length / 2, 0);
-        if (board.current.length >= 60 || pointCount.current >= 3000) { toast.error('Lavagna piena: salva il disegno e pulisci per continuare.'); return; }
+        if (board.current.length >= MAX_CANVAS_STROKES || pointCount.current >= MAX_CANVAS_POINTS) { toast.error('Lavagna piena: salva il disegno e pulisci per continuare.'); return; }
         setDrawing(true);
         const stroke: Stroke = { id: d.userId + ':' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), author: d.userId, color, width, brush, points: [], ephemeral, expiresAt: ephemeral ? Date.now() + 10000 : undefined };
         if (tool !== 'draw') {
@@ -355,7 +357,7 @@ export function CanvasScreen() {
         const gesture = shapeGesture.current; shapeGesture.current = null;
         if (gesture && hasShapeSize(gesture.stroke.points)) {
             const points = board.current.reduce((sum, stroke) => sum + stroke.points.length / 2, 0);
-            if (board.current.length >= 60 || points + gesture.stroke.points.length / 2 > 3000) toast.error('Lavagna piena: salva il disegno e pulisci per continuare.');
+            if (board.current.length >= MAX_CANVAS_STROKES || points + gesture.stroke.points.length / 2 > MAX_CANVAS_POINTS) toast.error('Lavagna piena: salva il disegno e pulisci per continuare.');
             else {
                 const stroke = { ...gesture.stroke, expiresAt: gesture.stroke.ephemeral ? Date.now() + 10000 : undefined };
                 board.current.push(stroke); active.current = stroke; sentOffset.current = 0;
@@ -425,9 +427,9 @@ export function CanvasScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: s.sm }}>
                     <View style={{ width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: color }} />
                     <T v="caption" tone="muted" numberOfLines={1} style={{ flex: 1 }}>{selectedTool} · {brush === 'neon' ? 'Neon' : 'Inchiostro'} · {width === 3 ? 'Fine' : width === 6 ? 'Medio' : 'Grande'}{ephemeral ? ' · 10s' : ''}</T>
-                    <T v="caption" tone="faint">{strokes.length}/60 tratti</T>
+                    <T v="caption" tone="faint">{strokes.length}/{MAX_CANVAS_STROKES} tratti</T>
                 </View>
-                <T v="caption" tone="faint">{pointsShown}/3000 punti</T>
+                <T v="caption" tone="faint">{pointsShown}/{MAX_CANVAS_POINTS} punti</T>
             </View>
             <View testID="canvas-toolbar" style={{ flexDirection: 'row', flexShrink: 0, gap: s.xs, paddingTop: s.sm, borderTopWidth: 1, borderTopColor: c.border }}>
                 <ToolbarAction icon="star" label="Colore" onPress={() => openPanel('colors')} selected={panel === 'colors'} disabled={busy} />

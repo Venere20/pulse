@@ -30,7 +30,13 @@ export async function preparePhoto(asset: PhotoAsset, maxBytes: number, maxEdge 
 /** Read source bytes once; run the two codec passes sequentially to bound memory. */
 export async function prepareMemoryPhoto(asset: PhotoAsset) {
   const source = await readPhotoSource(asset);
-  const photo = await prepareEncoding(asset, source, 8 * 1024 * 1024, 2048);
+  // Retry bulky images from the source, without re-encoding an intermediate JPEG.
+  let photo = await prepareEncoding(asset, source, Number.MAX_SAFE_INTEGER, 2048);
+  if (photo.bytes.byteLength > 2 * 1024 * 1024 && Math.max(photo.width, photo.height) > 1600) {
+    const smaller = await prepareEncoding(asset, source, Number.MAX_SAFE_INTEGER, 1600);
+    if (smaller.bytes.byteLength < photo.bytes.byteLength) photo = smaller;
+  }
+  if (photo.bytes.byteLength > 8 * 1024 * 1024) throw new Error('La fotografia preparata supera il limite di 8 MB.');
   const preview = photo.width <= 480 && photo.height <= 480 ? photo : await prepareEncoding(asset, source, 1024 * 1024, 480);
   return { photo, preview };
 }

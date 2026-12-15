@@ -61,7 +61,7 @@ const settle = async () => { for (let i=0;i<16;i++) await Promise.resolve(); };
 async function main() {
  const c = component();
  const visit = { id: 'one', title: 'Incontro', location: 'Roma', memory_photos: ['legacy.jpg'] };
- assert.equal(c.render(visit).props.uri, 'legacy.jpg');
+ assert.equal(c.render(visit).type, 'View');
  assert.equal(c.render({ ...visit, cover_source: 'default' }).type, 'View');
  assert.equal(c.pending.length, 0);
  assert.equal(c.render({ ...visit, cover_source: 'destination', cover_remote_url: 'destination.jpg' }).props.source.uri, 'destination.jpg');
@@ -91,7 +91,7 @@ async function main() {
  assert.equal(image.props.source.uri, 'signed-c.jpg');
  image.props.onError();
  assert.equal(c.render(other).type, 'View', 'Broken private image falls back to graphics, not memories');
- assert.equal(c.render(visit).props.uri, 'legacy.jpg', 'Failure does not poison another image');
+ assert.equal(c.render(visit).type, 'View', 'Failure does not poison another image');
  const d = { ...a, cover_storage_path: 'one/d.jpg' };
  c.render(d); c.pending.find(r => r.path === 'one/d.jpg').reject(new Error('offline')); await settle();
  assert.equal(c.render(d).type, 'View');
