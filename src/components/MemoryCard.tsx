@@ -12,6 +12,9 @@ import { useToast } from '../ui/Toast';
 import { useTheme } from '../theme/ThemeProvider';
 import { MemoryPhotoFrame } from './MemoryPhotoFrame';
 import { MemoryPhotoEditor } from './MemoryPhotoEditor';
+import { VisitCover } from './VisitCover';
+import { VisitCoverCredit } from './VisitCoverCredit';
+import { movePhoto, uploadMemoryBatch } from '../services/memoryBatch';
 import { PhotoLayouts } from '../features/memories/photoLayout';
 
 /** Card del diario: foto a tutta larghezza, titolo, pensiero e desideri realizzati. */
@@ -21,18 +24,11 @@ export const MemoryCard: React.FC<{
   onOpen: () => void;
 }> = ({ visit, doneWishes, onOpen }) => {
   const { c, r, s } = useTheme();
-  const photos = visit.memory_photos || [];
   return (
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Apri ricordo ${visit.title}`} activeOpacity={0.9} onPress={onOpen}>
       <Card padded={false}>
-        {photos.length > 0 ? (
-          <MemoryPhotoFrame uri={photos[0]} preview layout={visit.memory_photo_settings?.[photos[0]]} style={{ width: '100%', backgroundColor: c.surfaceAlt }} />
-        ) : (
-          <View style={{ height: 120, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-            <Icon name="camera" size={28} color={c.primary} />
-            <T tone="primary" bold>Aggiungi foto e un pensiero</T>
-          </View>
-        )}
+        <VisitCover visit={visit} height={180} />
+        <VisitCoverCredit visit={visit} compact />
         <View style={{ padding: s.lg, gap: 4 }}>
           <T v="title">{visit.title}</T>
           <T tone="muted">
@@ -115,26 +111,22 @@ export const MemoryEditor: React.FC<{ visit: Visit; doneWishes: string[]; onChan
   };
 
   const pick = async () => {
-    if (selecting.current) return;
+    if (selecting.current || saveLock.current) return;
     const remaining = MAX_MEMORY_PHOTOS - photos.length;
     if (remaining <= 0) return toast.error(`Puoi caricare al massimo ${MAX_MEMORY_PHOTOS} foto`);
     selecting.current = true;
-    const urls: string[] = [];
     try {
-      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: remaining > 1, selectionLimit: remaining, quality: 0.7 });
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: remaining > 1, selectionLimit: remaining, quality: 1 });
       if (res.canceled || !mounted.current) return;
+      if (res.assets.length > remaining) return toast.error(`Puoi aggiungere ancora ${remaining} foto`);
       setUploading(true);
-      for (const asset of res.assets.slice(0, remaining)) {
-        urls.push(await uploadMeetingPhoto(visit.id, asset, () => mounted.current));
-        if (!mounted.current) throw new Error('Caricamento annullato');
-      }
+      const urls = await uploadMemoryBatch(res.assets.slice(0, remaining),
+        asset => uploadMeetingPhoto(visit.id, asset, () => mounted.current),
+        removeMeetingPhoto, () => mounted.current);
       setPhotos((prev) => [...prev, ...urls].slice(0, MAX_MEMORY_PHOTOS));
       uploaded.current.push(...urls);
-      setPhotoQueue(urls);
+      if (urls.length === 1) setPhotoQueue(urls);
     } catch (e: any) {
-      // A later file may fail after earlier pairs were uploaded. None of those
-      // URLs reached the editor yet, so compensate only this selection's files.
-      await Promise.allSettled(urls.map(removeMeetingPhoto));
       if (mounted.current) toast.error("Impossibile caricare la foto: " + (e?.message || e));
     } finally {
       selecting.current = false;
@@ -170,6 +162,13 @@ export const MemoryEditor: React.FC<{ visit: Visit; doneWishes: string[]; onChan
   };
 
   const shown = editing ? photos : saved;
+  const gallery = useRef<ScrollView>(null);
+  const selected = Math.max(0, Math.min(photoIndex, shown.length - 1));
+  const move = (step: -1 | 1) => {
+    setPhotos(previous => movePhoto(previous, selected, step));
+    setPhotoIndex(selected + step);
+    gallery.current?.scrollTo({ x: (selected + step) * (galleryWidth + 8), animated: false });
+  };
   const shownLayouts = editing ? layouts : visit.memory_photo_settings;
   const empty = !visit.memory_notes && saved.length === 0 && !editing;
 
@@ -203,13 +202,13 @@ export const MemoryEditor: React.FC<{ visit: Visit; doneWishes: string[]; onChan
               const next = event.nativeEvent.layout.width;
               if (next > 0) setGalleryWidth(next);
             }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={galleryWidth + 8} decelerationRate="fast"
+            <ScrollView ref={gallery} horizontal showsHorizontalScrollIndicator={false} snapToInterval={galleryWidth + 8} decelerationRate="fast"
               style={{ height: galleryWidth / (ratios[shown[Math.min(photoIndex, shown.length - 1)]] ?? 1), flexGrow: 0 }}
               contentContainerStyle={{ gap: 8, alignItems: 'flex-start' }} scrollEventThrottle={16}
               onScroll={event => setPhotoIndex(Math.max(0, Math.min(shown.length - 1, Math.round(event.nativeEvent.contentOffset.x / (galleryWidth + 8)))))}>
-              {shown.map((url) => (
+              {shown.map((url, index) => (
                 <View key={url}>
-                  <MemoryPhotoFrame uri={url} layout={shownLayouts?.[url]} onAspectRatio={ratio => setRatios(previous => previous[url] === ratio ? previous : { ...previous, [url]: ratio })}
+                  <MemoryPhotoFrame preview={Math.abs(index - Math.min(photoIndex, shown.length - 1)) > 1} uri={url} layout={shownLayouts?.[url]} onAspectRatio={ratio => setRatios(previous => previous[url] === ratio ? previous : { ...previous, [url]: ratio })}
                     style={{ width: galleryWidth, borderRadius: r.lg, backgroundColor: c.surfaceAlt }} />
                   {editing && (
                     <TouchableOpacity
@@ -227,7 +226,16 @@ export const MemoryEditor: React.FC<{ visit: Visit; doneWishes: string[]; onChan
             </ScrollView>
             </View>
           )}
-          {editing && shown.map((url, index) => <Button key={url} variant="secondary" label={`Inquadra foto ${index + 1}`} icon="edit" disabled={uploading || saving} onPress={() => setPhotoQueue([url])} />)}
+          {editing && shown.length > 0 && (
+            <View style={{ gap: s.sm }}>
+              <Button variant="secondary" label={`Inquadra foto ${selected + 1} di ${shown.length}`} icon="edit"
+                disabled={uploading || saving} onPress={() => setPhotoQueue([shown[selected]])} />
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: s.sm }}>
+                <Button small variant="secondary" label="Sposta prima" disabled={uploading || saving || selected === 0} onPress={() => move(-1)} />
+                <Button small variant="secondary" label="Sposta dopo" disabled={uploading || saving || selected === shown.length - 1} onPress={() => move(1)} />
+              </View>
+            </View>
+          )}
 
           {editing ? (
             <Card>
