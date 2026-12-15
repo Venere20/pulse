@@ -1,3 +1,5 @@
+export const MAX_CANVAS_POINTS = 7500;
+export const MAX_CANVAS_STROKES = 150;
 export const canvasPalette = [
     { color: '#FF4D85', label: 'Rosa' }, { color: '#FFCB47', label: 'Giallo' },
     { color: '#59CD90', label: 'Verde' }, { color: '#4DA3FF', label: 'Blu' },
@@ -51,14 +53,14 @@ export function validCanvasPacket(value: unknown, allowed: string[]): value is C
     if (p.kind === 'hello')
         return true;
     if (p.kind === 'clear')
-        return Array.isArray(p.ids) && p.ids.length <= 60 && p.ids.every(id => typeof id === 'string' && id.length <= 80);
+        return Array.isArray(p.ids) && p.ids.length <= MAX_CANVAS_STROKES && p.ids.every(id => typeof id === 'string' && id.length <= 80);
     if (typeof p.id !== 'string' || !p.id.startsWith(p.author + ':') || p.id.length > 80)
         return false;
     if (p.kind === 'undo')
         return true;
     if (p.kind === 'erase') return Array.isArray(p.points) && p.points.length > 0 && p.points.length <= 200 && validErasures(p.points);
     return canvasColors.includes(p.color as typeof canvasColors[number]) && [3, 6, 12].includes(p.width!) && ['ink', 'neon'].includes(p.brush!) &&
-        Number.isSafeInteger(p.offset) && p.offset! >= 0 && p.offset! <= 6000 && p.offset! % 2 === 0 && Array.isArray(p.points) && p.points.length > 0 && p.points.length <= 200 && p.points.length % 2 === 0 && p.points.every(n => Number.isFinite(n) && n >= 0 && n <= 1000) && typeof p.ephemeral === 'boolean';
+        Number.isSafeInteger(p.offset) && p.offset! >= 0 && p.offset! % 2 === 0 && Array.isArray(p.points) && p.points.length > 0 && p.points.length <= 200 && p.offset! + p.points.length <= MAX_CANVAS_POINTS * 2 && p.points.length % 2 === 0 && p.points.every(n => Number.isFinite(n) && n >= 0 && n <= 1000) && typeof p.ephemeral === 'boolean';
 }
 export function validErasures(value: unknown): value is number[] {
     return Array.isArray(value) && value.length <= 5120 && value.length % 5 === 0 && value.every((n, i) => Number.isFinite(n) && (i % 5 === 4 ? n >= 1 && n <= 40 : n >= 0 && n <= 1000));

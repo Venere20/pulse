@@ -1,5 +1,5 @@
 import type { DraftStorage } from '../../services/drafts/core';
-import { canvasColors, Stroke, validErasures } from './protocol';
+import { MAX_CANVAS_POINTS, MAX_CANVAS_STROKES, canvasColors, Stroke, validErasures } from './protocol';
 import { appendErasures } from './eraser';
 
 export interface BoardSnapshot { id: number; epoch: number; revision: number; strokes: Stroke[]; deleted_ids: string[] }
@@ -8,12 +8,12 @@ export function validBoardStroke(value: unknown, users: string[]): value is Stro
   const s = value as Stroke | null;
   return !!s && users.includes(s.author) && typeof s.id === 'string' && s.id.startsWith(s.author + ':') && s.id.length <= 80 &&
     canvasColors.includes(s.color as typeof canvasColors[number]) && [3, 6, 12].includes(s.width) && ['ink', 'neon'].includes(s.brush) &&
-    !s.ephemeral && (s.erasures === undefined || validErasures(s.erasures)) && Array.isArray(s.points) && s.points.length >= 2 && s.points.length <= 6000 && s.points.length % 2 === 0 && s.points.every(n => Number.isFinite(n) && n >= 0 && n <= 1000);
+    !s.ephemeral && (s.erasures === undefined || validErasures(s.erasures)) && Array.isArray(s.points) && s.points.length >= 2 && s.points.length <= MAX_CANVAS_POINTS * 2 && s.points.length % 2 === 0 && s.points.every(n => Number.isFinite(n) && n >= 0 && n <= 1000);
 }
 export function validBoardSnapshot(value: unknown, users: string[]): value is BoardSnapshot {
   const b = value as BoardSnapshot | null;
   return !!b && b.id === 1 && Number.isSafeInteger(b.epoch) && b.epoch >= 1 && Number.isSafeInteger(b.revision) && b.revision >= 0 &&
-    Array.isArray(b.strokes) && b.strokes.length <= 60 && b.strokes.every(s => validBoardStroke(s, users)) && b.strokes.reduce((n, s) => n + s.points.length / 2, 0) <= 3000 &&
+    Array.isArray(b.strokes) && b.strokes.length <= MAX_CANVAS_STROKES && b.strokes.every(s => validBoardStroke(s, users)) && b.strokes.reduce((n, s) => n + s.points.length / 2, 0) <= MAX_CANVAS_POINTS &&
     Array.isArray(b.deleted_ids) && b.deleted_ids.length <= 6000 && b.deleted_ids.every(id => typeof id === 'string' && id.length <= 80);
 }
 
@@ -50,16 +50,29 @@ export function createPersistentBoard(owner: string, partner: string, storage: D
     }
     return { epoch, strokes: [...rows.values()], deleted_ids: [...deleted], pending: queue.length > 0, ready: server !== null, localSaved, error };
   };
-  const receive = (value: unknown) => {
+  const mergeSnapshot = (value: unknown) => {
     if (!validBoardSnapshot(value, users)) throw new Error('Lavagna ricevuta non valida');
     if (server && (value.epoch < server.epoch || value.epoch === server.epoch && value.revision < server.revision)) return;
     if (!server) {
       let epoch = value.epoch;
       queue = queue.map(op => { const next = op.epoch === null ? { ...op, epoch } : op; if (next.action === 'clear') epoch = (next.epoch ?? epoch) + 1; return next; });
     }
-    server = value;
+    // A server refresh deserializes every stroke. Reuse unchanged objects so
+    // React.memo on Android and the web Path2D cache can skip old geometry.
+    if (server && server.epoch === value.epoch) {
+      const byId = new Map(server.strokes.map(s => [s.id, s]));
+      const same = (a: number[], b: number[]) => a.length === b.length && a.every((n, i) => n === b[i]);
+      server = { ...value, strokes: value.strokes.map(s => {
+        const old = byId.get(s.id);
+        return old && old.author === s.author && old.color === s.color && old.width === s.width &&
+          old.brush === s.brush && same(old.points, s.points) && same(old.erasures ?? [], s.erasures ?? []) ? old : s;
+      }) };
+    } else server = value;
     queue = queue.filter(op => op.epoch === null || op.epoch >= value.epoch);
-    persist(); emit();
+    return true;
+  };
+  const receive = (value: unknown) => {
+    if (mergeSnapshot(value)) { persist(); emit(); }
   };
   const flush = (): Promise<void> => {
     if (flushing) return flushing;
@@ -69,7 +82,8 @@ export function createPersistentBoard(owner: string, partner: string, storage: D
         const op = queue[0]; inFlight = op;
         try {
           const result = await apply(op);
-          receive(result);
+          // Commit the snapshot and acknowledgement in one local write.
+          mergeSnapshot(result);
           queue = queue.filter(item => item !== op);
           error = ''; persist(); emit();
         } catch (cause) { error = cause instanceof Error ? cause.message : 'Sincronizzazione in attesa'; persist(); emit(); break; }

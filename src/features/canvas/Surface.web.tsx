@@ -9,7 +9,43 @@ export function Surface({ strokes, onBegin, onPoint, onEnd, enabled = true }: Su
   useEffect(() => { current.current = strokes; repaint.current?.(); }, [strokes]);
   useEffect(() => {
     const element = canvas.current; if (!element) return;
-    const paint = () => { const box = element.getBoundingClientRect(); const ratio = Math.min(window.devicePixelRatio || 1, 3); element.width = Math.max(1, Math.round(box.width * ratio)); element.height = Math.max(1, Math.round(box.height * ratio)); const ctx = element.getContext('2d'); if (!ctx) return; ctx.setTransform(element.width / 1000, 0, 0, element.height / 1000, 0, 0); ctx.lineCap = ctx.lineJoin = 'round'; for (const s of current.current) { ctx.save(); for (let i = 0; i < (s.erasures?.length ?? 0); i += 5) { const clip = new Path2D('M-100 -100 H1100 V1100 H-100 Z ' + eraserPath(s.erasures!.slice(i, i + 5))); ctx.clip(clip, 'evenodd'); } const path = new Path2D(pathForStroke(s)); if (s.brush === 'neon') { ctx.globalAlpha = 0.2; ctx.strokeStyle = s.color; ctx.lineWidth = s.width * 3; ctx.stroke(path); } ctx.globalAlpha = 1; ctx.strokeStyle = s.brush === 'neon' ? '#FFFFFF' : s.color; ctx.lineWidth = s.width; ctx.stroke(path); ctx.restore(); } };
+    // CanvasScreen supplies immutable snapshots, including new objects for erasures.
+    const cache = new WeakMap<SurfaceProps['strokes'][number], { path: Path2D; clips: Path2D[] }>();
+    const paint = () => {
+      const box = element.getBoundingClientRect();
+      const ratio = Math.min(window.devicePixelRatio || 1, 3);
+      const width = Math.max(1, Math.round(box.width * ratio));
+      const height = Math.max(1, Math.round(box.height * ratio));
+      if (element.width !== width) element.width = width;
+      if (element.height !== height) element.height = height;
+      const ctx = element.getContext('2d');
+      if (!ctx) return;
+      ctx.setTransform(width / 1000, 0, 0, height / 1000, 0, 0);
+      ctx.clearRect(0, 0, 1000, 1000);
+      ctx.lineCap = ctx.lineJoin = 'round';
+      for (const s of current.current) {
+        let geometry = cache.get(s);
+        if (!geometry) {
+          const clips: Path2D[] = [];
+          for (let i = 0; i < (s.erasures?.length ?? 0); i += 5) {
+            clips.push(new Path2D('M-100 -100 H1100 V1100 H-100 Z ' + eraserPath(s.erasures!.slice(i, i + 5))));
+          }
+          geometry = { path: new Path2D(pathForStroke(s)), clips };
+          cache.set(s, geometry);
+        }
+        ctx.save();
+        for (const clip of geometry.clips) ctx.clip(clip, 'evenodd');
+        if (s.brush === 'neon') {
+          ctx.globalAlpha = 0.2; ctx.strokeStyle = s.color; ctx.lineWidth = s.width * 3;
+          ctx.stroke(geometry.path);
+        }
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = s.brush === 'neon' ? '#FFFFFF' : s.color;
+        ctx.lineWidth = s.width;
+        ctx.stroke(geometry.path);
+        ctx.restore();
+      }
+    };
     repaint.current = paint; paint(); const observer = new ResizeObserver(paint); observer.observe(element); return () => { repaint.current = null; observer.disconnect(); };
   }, []);
   const location = (e: { clientX: number; clientY: number }) => { const box = canvas.current!.getBoundingClientRect(); return [(e.clientX - box.left) / box.width * 1000, (e.clientY - box.top) / box.height * 1000] as const; };
