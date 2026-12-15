@@ -4,7 +4,7 @@ import { memoryPreviewPath } from './memoryPhotoPaths';
 import { memoryPhotoStoragePath } from './memoryPhotos';
 
 const BUCKET = 'meetings';
-export const MAX_MEMORY_PHOTOS = 5;
+export { MAX_MEMORY_PHOTOS } from './memoryBatch';
 
 export async function uploadMeetingPhoto(
   visitId: string,
